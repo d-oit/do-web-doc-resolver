@@ -11,6 +11,7 @@ import { isUrl, queryProviders, urlProviders, ProviderKeys } from "@/lib/resolve
 import { validateResolveRequest, validateUrlForFetchAsync } from "@/lib/validation";
 import { enforceRateLimit, getClientIdentifier } from "@/lib/rate-limit";
 import { BodyTooLargeError, readJsonWithLimit } from "@/lib/body-limit";
+import { applySessionCookie, resolveSession } from "@/lib/session";
 
 // Allow up to 60 seconds for resolver operations
 export const maxDuration = 60;
@@ -212,6 +213,7 @@ function normalizeQueryProviders(providerIds: string[], keys: ProviderKeys): str
 
 export async function POST(request: NextRequest) {
   const log = new Logger();
+  const session = resolveSession(request);
   try {
     let body: unknown;
     try {
@@ -343,8 +345,8 @@ export async function POST(request: NextRequest) {
     // Store successful result in cache
     await cache.set(rawInput, source, { markdown, provider, quality, budget: budgetState });
 
-    // Auto-save as a record
-    saveRecord({
+    // Auto-save as a record in the caller's session partition
+    saveRecord(session.sessionId, {
       query: rawInput,
       url: urlMode ? rawInput : null,
       content: markdown,
@@ -352,7 +354,7 @@ export async function POST(request: NextRequest) {
       score: quality.score,
     });
 
-    return NextResponse.json(response);
+    return applySessionCookie(NextResponse.json(response), session);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Internal error";
     log.error("resolve failed", undefined, { error: message });
