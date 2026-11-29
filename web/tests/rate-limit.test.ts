@@ -6,7 +6,6 @@ import {
   cleanupExpiredEntries,
   getClientIdentifier,
   enforceRateLimit,
-  getRateLimitStore,
   setRateLimitStoreForTesting,
   MemoryRateLimitStore,
   UpstashRestRateLimitStore,
