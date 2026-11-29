@@ -3,6 +3,8 @@
 import tomllib
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,6 +25,16 @@ DEV_ONLY_TOOLS = {
 def load_pyproject() -> dict:
     with open(REPO_ROOT / "pyproject.toml", "rb") as f:
         return tomllib.load(f)
+
+
+class TestPackagingRunner(unittest.TestCase):
+    def test_run_uses_argv_without_shell(self):
+        from scripts import check_packaging
+
+        result = SimpleNamespace(returncode=0, stdout="", stderr="")
+        with patch("scripts.check_packaging.subprocess.run", return_value=result) as run_process:
+            self.assertIs(check_packaging.run(["python", "--version"]), result)
+        run_process.assert_called_once_with(["python", "--version"], shell=False)
 
 
 class TestDependencyGroups(unittest.TestCase):
@@ -67,6 +79,8 @@ class TestVersionMetadata(unittest.TestCase):
 
         for entry in self.pyproject["project"]["scripts"].values():
             module_path, attr = entry.split(":")
+            # Entry points come from trusted project metadata; importing tests each target.
+            # nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import
             module = import_module(module_path)
             self.assertTrue(hasattr(module, attr), f"{entry} is not importable")
 

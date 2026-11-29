@@ -16,11 +16,13 @@ Usage: python scripts/check_packaging.py [--keep-temp]
 """
 
 import argparse
-import subprocess
+import subprocess  # nosec B404
 import sys
 import tempfile
 import venv
 from pathlib import Path
+
+# Subprocesses are needed to test fixed build/install tool commands.
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO_ROOT / "dist"
@@ -30,7 +32,9 @@ DEV_ONLY_TOOLS = ("pytest", "ruff", "black", "mypy", "flake8", "pip-audit")
 
 def run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
     print(f"$ {' '.join(cmd)}")
-    result = subprocess.run(cmd, **kwargs)
+    # Internal callers pass fixed argv vectors; shell execution is disabled.
+    # nosemgrep
+    result = subprocess.run(cmd, shell=False, **kwargs)  # nosec B603
     if result.returncode != 0:
         print(result.stdout, file=sys.stderr)
         print(result.stderr, file=sys.stderr)
