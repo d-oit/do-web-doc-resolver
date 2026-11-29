@@ -85,8 +85,26 @@ After a successful resolution:
 | `MISTRAL_API_KEY` | No | Mistral AI-powered fallback | — |
 | `WEB_RESOLVER_MAX_CHARS` | No | Max characters in response | `8000` |
 | `NEXT_PUBLIC_APP_URL` | No | Public URL of this app | — |
+| `UPSTASH_REDIS_REST_URL` | No | Distributed rate-limit store (atomic shared counters across instances) | — |
+| `UPSTASH_REDIS_REST_TOKEN` | No | Auth token for the store above | — |
+| `RATE_LIMIT_TRUST_PROXY` | No | Trust `x-real-ip`/`x-forwarded-for` from a reverse proxy you control (`1`). On Vercel the platform headers are trusted automatically | off |
+| `RATE_LIMIT_FAILURE_MODE` | No | Store-failure policy: `fail-closed` (blocks when the counter backend is down) or `fail-open` | `fail-closed` |
+| `RATE_LIMIT_GLOBAL_MAX` | No | Shared global provider requests per minute (all clients) | `600` |
 
 **Note**: All API keys are optional. The resolver works with free providers (Jina Reader, DuckDuckGo, direct fetch).
+
+### Rate limiting
+
+The paid-provider resolve path is rate limited in two layers: a cheap edge
+pre-gate (`web/proxy.ts`) and the authoritative budget in the route handler,
+which also applies a stricter per-client limit for deep-research runs and a
+shared global provider ceiling. Counters live in a shared atomic store
+(Upstash Redis REST) when configured; without it, a bounded in-memory adapter
+runs per process — development/testing only, never a production abuse
+boundary. Client identity comes from platform-set headers only
+(`x-real-ip`, then `x-forwarded-for`), trusted exclusively on Vercel or when
+`RATE_LIMIT_TRUST_PROXY=1`; user-supplied forwarding headers are never
+authoritative, and identifiers are hashed before use.
 
 ## API Endpoint
 
@@ -171,6 +189,19 @@ Stores are **process-local and in-memory**. For multi-instance serverless deploy
 - **Vitest** — Unit testing
 - **Playwright** — E2E testing
 - **Vercel Speed Insights** — performance monitoring
+
+## Image Optimization Policy
+
+The Next.js Image optimizer has **no remote hosts allowlisted** (`images.remotePatterns` is
+empty in `next.config.mjs`). User-content images (e.g. images inside resolved pages) render
+as plain `<img>` URLs in the browser and are never fetched through the server-side optimizer,
+which keeps arbitrary — potentially private — hosts out of the server's outbound request
+surface.
+
+If a product-required asset host ever appears, add an explicit `protocol` + `hostname`
+pattern (never a wildcard) to `images.remotePatterns` with a one-line rationale in
+`next.config.mjs`, and update `tests/next-config.test.ts` to cover the new host. The test
+suite rejects wildcard hostnames, non-HTTPS schemes, and loopback/metadata hosts.
 
 ## Deployment
 
