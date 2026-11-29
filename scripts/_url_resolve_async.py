@@ -12,7 +12,6 @@ from scripts._url_resolve import _try_discovery
 from scripts.constants import PROVIDER_TIERS
 from scripts.models import FetchTier, Profile, ProviderType, ResolvedResult, ResolveMetrics
 from scripts.providers.jina import resolve_with_jina_async
-from scripts.providers.scrim import resolve_with_scrim_async
 from scripts.providers.visual_clip import resolve_with_visual_clip_async
 from scripts.providers_impl import (
     resolve_with_duckduckgo,
@@ -86,10 +85,6 @@ async def resolve_url_stream_async(
         "visual_clip": (
             ProviderType.VISUAL_CLIP,
             lambda: resolve_with_visual_clip_async(url, max_chars, query=query),
-        ),
-        "scrim": (
-            ProviderType.SCRIM,
-            lambda: resolve_with_scrim_async(url, max_chars),
         ),
         "stealth": (
             ProviderType.DIRECT_FETCH,
