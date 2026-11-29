@@ -141,9 +141,7 @@ class TestResolve:
 
     def test_oversized_output_returns_none(self, enabled, monkeypatch):
         monkeypatch.setattr(scrim_mod, "SCRIM_MAX_OUTPUT_BYTES", 10)
-        self._patch_run(
-            monkeypatch, stdout=b"x" * max(scrim_mod.MIN_CHARS + 1, 11)
-        )
+        self._patch_run(monkeypatch, stdout=b"x" * max(scrim_mod.MIN_CHARS + 1, 11))
         assert resolve_with_scrim("https://example.com") is None
 
     def test_async_wrapper_runs_in_executor(self, enabled, monkeypatch):
@@ -152,7 +150,6 @@ class TestResolve:
 
         result = asyncio.run(resolve_with_scrim_async("https://example.com"))
         assert isinstance(result, ResolvedResult)
-
 
     def test_async_url_resolver_dispatches_scrim(self, monkeypatch):
         import asyncio
