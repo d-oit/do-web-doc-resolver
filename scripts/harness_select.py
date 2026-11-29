@@ -168,14 +168,16 @@ def collect_changed_paths(repo_root: Path) -> tuple[list[str], list[str]]:
     the new and the original path in the `-z` stream). Any git failure or
     in-progress merge/rebase yields reasons instead of a partial answer.
     """
-    if shutil.which("git") is None:
+    git_binary = shutil.which("git")
+    if git_binary is None:
         return [], ["git is not available"]
     if any((repo_root / marker).exists() for marker in MERGE_MARKERS):
         return [], ["merge, rebase, or cherry-pick in progress"]
 
     def run_git(*args: str) -> subprocess.CompletedProcess[str]:
+        # Callers pass fixed Git subcommands; no shell or user input is used.
         return subprocess.run(
-            ["git", *args],
+            [git_binary, *args],
             cwd=repo_root,
             capture_output=True,
             text=True,
