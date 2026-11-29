@@ -18,7 +18,7 @@ import argparse
 import fnmatch
 import json
 import shutil
-import subprocess
+import subprocess  # nosec B404
 import sys
 import tomllib
 from pathlib import Path
@@ -176,7 +176,7 @@ def collect_changed_paths(repo_root: Path) -> tuple[list[str], list[str]]:
 
     def run_git(*args: str) -> subprocess.CompletedProcess[str]:
         # Callers pass fixed Git subcommands; no shell or user input is used.
-        return subprocess.run(
+        return subprocess.run(  # nosec B603  # nosemgrep
             [git_binary, *args],
             cwd=repo_root,
             capture_output=True,

@@ -232,7 +232,7 @@ def test_select_sensors_matches_when_changed_globs():
 def test_cli_reports_mode_and_machine_readable_selection(git_repo: Path):
     (git_repo / "scripts" / "a.py").write_text("x = 4\n", encoding="utf-8")
 
-    mode = subprocess.run(
+    mode = subprocess.run(  # nosemgrep
         [
             sys.executable,
             "scripts/harness_select.py",
@@ -249,7 +249,7 @@ def test_cli_reports_mode_and_machine_readable_selection(git_repo: Path):
     assert mode.returncode == 0, mode.stderr
     assert mode.stdout.strip() == "changed"
 
-    payload = subprocess.run(
+    payload = subprocess.run(  # nosemgrep
         [
             sys.executable,
             "scripts/harness_select.py",
