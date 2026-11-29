@@ -1,3 +1,4 @@
+// biome-ignore-all lint/correctness/useQwikValidLexicalScope: Node DNS callbacks are not Qwik $() scopes.
 import http from "node:http";
 import https from "node:https";
 import dnsPromises from "node:dns/promises";

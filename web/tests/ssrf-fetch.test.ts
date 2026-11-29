@@ -1,3 +1,4 @@
+// biome-ignore-all lint/correctness/useQwikValidLexicalScope: Vitest fixtures are not Qwik $() scopes.
 import { describe, expect, it } from "vitest";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
