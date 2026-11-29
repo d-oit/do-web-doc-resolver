@@ -127,3 +127,10 @@
 - **Issue**: `readJsonWithLimit` in `web/lib/body-limit.ts` bounds the body for handlers that call it (currently `POST /api/records`). Other handlers still use bare `request.json()`.
 - **Why**: App Router has no `bodyParser.sizeLimit` equivalent, so the cap has to be applied in code at each entry point.
 - **Status**: Open. Apply to `POST /api/resolve` and `POST /api/history` when they are next touched.
+
+## Provider Alert: duckduckgo unstable
+
+- **Date**: 2026-11-29
+- **Issue**: No results found.
+- **Action Taken**: Deprioritized duckduckgo in the routing logic.
+- **Status**: Monitoring for stability.
