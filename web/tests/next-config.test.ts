@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { validateUrl } from "../lib/validation";
 import nextConfig from "../next.config.mjs";
 
 describe("next.config image allowlist", () => {
@@ -17,17 +18,14 @@ describe("next.config image allowlist", () => {
     }
   });
 
-  it("allows only non-loopback hosts so the optimizer cannot reach private addresses", () => {
-    const forbidden = [
-      "localhost",
-      "127.0.0.1",
-      "0.0.0.0",
-      "169.254.169.254",
-      "metadata.google.internal",
-      "[::1]",
-    ];
+  it("only allows hosts that pass SSRF validation", () => {
     for (const pattern of patterns) {
-      expect(forbidden).not.toContain(pattern.hostname.toLowerCase());
+      const { valid } = validateUrl(`${pattern.protocol}://${pattern.hostname}/`);
+      expect(valid).toBe(true);
     }
+  });
+
+  it("keeps remote image optimization disabled", () => {
+    expect(patterns).toEqual([]);
   });
 });
