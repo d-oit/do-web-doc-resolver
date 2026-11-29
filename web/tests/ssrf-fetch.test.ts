@@ -60,6 +60,35 @@ describe("ssrfFetch", () => {
       }
     );
   });
+  it("rejects a stalled request when its timeout expires", async () => {
+    await withServers(
+      [() => () => undefined],
+      async ([port]) => {
+        await expect(
+          ssrfFetch(`http://127.0.0.1:${port}/`, {
+            lookup: loopbackLookup,
+            allowPrivateForTest: true,
+            timeoutMs: 100,
+          })
+        ).rejects.toBeInstanceOf(SsrfBlockedError);
+      }
+    );
+  });
+
+  it("rejects a pinned request when the peer resets the connection", async () => {
+    await withServers(
+      [() => (req) => req.socket.destroy()],
+      async ([port]) => {
+        await expect(
+          ssrfFetch(`http://127.0.0.1:${port}/`, {
+            lookup: loopbackLookup,
+            allowPrivateForTest: true,
+          })
+        ).rejects.toMatchObject({ code: "ECONNRESET" });
+      }
+    );
+  });
+
 
   it("rejects mixed public/private DNS answers before connecting", async () => {
     const mixedLookup: LookupFn = async () => [

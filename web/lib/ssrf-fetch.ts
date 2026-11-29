@@ -292,7 +292,7 @@ function issuePinnedRequest(
   reject: (reason?: unknown) => void
 ): http.ClientRequest {
   const transport = target.protocol === "https:" ? https : http;
-  return transport.request(
+  const req = transport.request(
     target,
     {
       method,
@@ -316,6 +316,9 @@ function issuePinnedRequest(
         .catch(reject);
     }
   );
+  req.on("error", reject);
+  req.on("timeout", () => req.destroy(new SsrfBlockedError("Request timed out")));
+  return req;
 }
 
 function writeRequestBody(req: http.ClientRequest, body: BodyInit | undefined): void {
