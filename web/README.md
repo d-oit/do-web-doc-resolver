@@ -123,6 +123,30 @@ Resolve a URL or query to markdown.
 }
 ```
 
+## Session & Data Privacy
+
+The web UI has **no identity provider**: there are no accounts, and a session identifies a **browser, not a person**. All user-scoped state (saved records, history, analytics) is partitioned by an anonymous session.
+
+### How sessions work
+
+- The first API response sets an `ui-session` cookie containing a random session id plus an **HMAC-SHA256 signature computed server-side**. Clients cannot mint or alter valid session ids.
+- Cookie attributes: `HttpOnly`, `SameSite=Lax`, `Secure` in production, `Path=/`, and a **7-day lifetime** that slides on every verified request (expired tokens are re-signed with the same id; forged or malformed cookies get a fresh empty session, never another principal's data).
+- No API trusts a raw client-supplied session identifier, and no security decision relies on mere cookie presence.
+
+### What each session can see
+
+- `GET/POST/DELETE /api/records`, `GET/DELETE /api/records/{id}` and `GET/POST/DELETE /api/history` operate **only** on the verified caller's partition. List, search, insert, delete and clear never cross sessions.
+- `GET /api/analytics` aggregates only the caller's records.
+
+### Retention & deletion
+
+- Records: in-memory, capped at `RECORDS_MAX_SIZE` (default 100) per session, expiring after `RECORDS_TTL_DAYS` (default 30). `DELETE /api/records` clears the caller's partition; `DELETE /api/records/{id}` deletes a single owned record.
+- History: in-memory, capped at 100 entries per session, expiring after 90 days. `DELETE /api/history?id=…` deletes a single owned entry.
+
+### Deployment limitation
+
+Stores are **process-local and in-memory**. For multi-instance serverless deployments set `SESSION_SECRET` (32+ bytes) so every instance verifies tokens identically; until user-scoped state moves to a durable shared store, sessions and their data do not survive instance restarts or span instances.
+
 ## Available Scripts
 
 | Script | Description |
@@ -147,6 +171,19 @@ Resolve a URL or query to markdown.
 - **Vitest** — Unit testing
 - **Playwright** — E2E testing
 - **Vercel Speed Insights** — performance monitoring
+
+## Image Optimization Policy
+
+The Next.js Image optimizer has **no remote hosts allowlisted** (`images.remotePatterns` is
+empty in `next.config.mjs`). User-content images (e.g. images inside resolved pages) render
+as plain `<img>` URLs in the browser and are never fetched through the server-side optimizer,
+which keeps arbitrary — potentially private — hosts out of the server's outbound request
+surface.
+
+If a product-required asset host ever appears, add an explicit `protocol` + `hostname`
+pattern (never a wildcard) to `images.remotePatterns` with a one-line rationale in
+`next.config.mjs`, and update `tests/next-config.test.ts` to cover the new host. The test
+suite rejects wildcard hostnames, non-HTTPS schemes, and loopback/metadata hosts.
 
 ## Deployment
 
