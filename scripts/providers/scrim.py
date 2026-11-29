@@ -21,7 +21,7 @@ import asyncio
 import logging
 import os
 import shutil
-import subprocess
+import subprocess  # nosec B404
 from functools import lru_cache
 
 from scripts.constants import MAX_CHARS, MIN_CHARS
@@ -54,11 +54,13 @@ def scrim_version() -> str | None:
     if not binary:
         return None
     try:
-        result = subprocess.run(
-            [binary, "--version"],
+        # SCRIM_BIN is operator configuration; the executable is called directly.
+        result = subprocess.run(  # nosemgrep
+            [binary, "--version"],  # nosemgrep
             capture_output=True,
             text=True,
             timeout=5,
+            shell=False,  # nosec B603
         )
     except (OSError, subprocess.SubprocessError) as e:
         logger.warning("Scrim version probe failed: %s: %s", type(e).__name__, e)
@@ -78,10 +80,13 @@ def _run_scrim(url: str) -> str:
 
     argv = [binary, "fetch", url, "--dump", "markdown"]
     try:
-        result = subprocess.run(
-            argv,
+        # The URL is safety-checked; SCRIM_BIN is operator configuration.
+        # subprocess receives argv tokens without a shell.
+        result = subprocess.run(  # nosemgrep
+            argv,  # nosemgrep
             capture_output=True,
             timeout=SCRIM_TIMEOUT_SECONDS,
+            shell=False,  # nosec B603
         )
     except subprocess.TimeoutExpired as e:
         raise RuntimeError(f"scrim timed out after {SCRIM_TIMEOUT_SECONDS}s") from e

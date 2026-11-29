@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -61,7 +62,7 @@ class TestDetection:
 
         def fake_run(argv, **kwargs):
             calls.append(argv)
-            return subprocess.CompletedProcess(argv, 0, stdout="scrim 0.1.1\n", stderr=b"")
+            return SimpleNamespace(returncode=0, stdout="scrim 0.1.1\n", stderr=b"")
 
         monkeypatch.setattr(scrim_mod.subprocess, "run", fake_run)
         assert scrim_version() == "scrim 0.1.1"
@@ -81,8 +82,8 @@ class TestResolve:
             calls.setdefault("argvs", []).append(argv)
             calls["kwargs"] = kwargs
             if argv[-1] == "--version":
-                return subprocess.CompletedProcess(argv, 0, stdout="scrim 0.1.1\n", stderr=b"")
-            return subprocess.CompletedProcess(argv, returncode, stdout=stdout, stderr=b"")
+                return SimpleNamespace(returncode=0, stdout="scrim 0.1.1\n", stderr=b"")
+            return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=b"")
 
         monkeypatch.setattr(scrim_mod.subprocess, "run", fake_run)
         return calls
@@ -103,14 +104,14 @@ class TestResolve:
             "--dump",
             "markdown",
         ]
-        assert "shell" not in calls["kwargs"]
+        assert calls["kwargs"]["shell"] is False
 
     def test_private_url_is_ssrf_blocked(self, enabled, monkeypatch):
         ran = []
 
         def fake_run(argv, **kwargs):
             ran.append(argv)
-            return subprocess.CompletedProcess(argv, 0, stdout=b"x" * 500, stderr=b"")
+            return SimpleNamespace(returncode=0, stdout=b"x" * 500, stderr=b"")
 
         monkeypatch.setattr(scrim_mod.subprocess, "run", fake_run)
         for url in (
@@ -131,14 +132,18 @@ class TestResolve:
 
     def test_timeout_returns_none(self, enabled, monkeypatch):
         def fake_run(argv, **kwargs):
+            # Simulate the subprocess API timeout exception; no child process is launched.
+            # nosemgrep
             raise subprocess.TimeoutExpired(argv, 30)
 
         monkeypatch.setattr(scrim_mod.subprocess, "run", fake_run)
         assert resolve_with_scrim("https://example.com") is None
 
     def test_oversized_output_returns_none(self, enabled, monkeypatch):
-        monkeypatch.setenv("SCRIM_MAX_OUTPUT_BYTES", "10")
-        self._patch_run(monkeypatch, stdout=b"x" * 100)
+        monkeypatch.setattr(scrim_mod, "SCRIM_MAX_OUTPUT_BYTES", 10)
+        self._patch_run(
+            monkeypatch, stdout=b"x" * max(scrim_mod.MIN_CHARS + 1, 11)
+        )
         assert resolve_with_scrim("https://example.com") is None
 
     def test_async_wrapper_runs_in_executor(self, enabled, monkeypatch):
@@ -147,6 +152,58 @@ class TestResolve:
 
         result = asyncio.run(resolve_with_scrim_async("https://example.com"))
         assert isinstance(result, ResolvedResult)
+
+
+    def test_async_url_resolver_dispatches_scrim(self, monkeypatch):
+        import asyncio
+
+        import scripts._url_resolve as sync_resolve
+        import scripts._url_resolve_async as async_resolve
+
+        url = "https://scrim-async-mapping.test/docs"
+        launched = []
+
+        async def fake_scrim(target, max_chars):
+            launched.append(target)
+            return ResolvedResult(
+                source="scrim",
+                url=target,
+                content="# Scrim guide\n\n" + ("Useful documentation. " * 80),
+            )
+
+        class Memory:
+            def record(self, *args, **kwargs):
+                pass
+
+        class Breakers:
+            def is_open(self, name):
+                return False
+
+            def record_success(self, name):
+                pass
+
+            def record_failure(self, name):
+                pass
+
+        monkeypatch.setattr(async_resolve, "_check_semantic_cache", lambda _: None)
+        monkeypatch.setattr(
+            async_resolve.scripts.routing, "plan_provider_order", lambda **_: ["scrim"]
+        )
+        monkeypatch.setattr(async_resolve, "resolve_with_scrim_async", fake_scrim)
+        monkeypatch.setattr(async_resolve, "_routing_memory", Memory())
+        monkeypatch.setattr(async_resolve, "_circuit_breakers", Breakers())
+        monkeypatch.setattr(async_resolve, "_store_in_semantic_cache", lambda *args: False)
+        monkeypatch.setattr(async_resolve, "_try_discovery", lambda *args: None)
+        monkeypatch.setattr(sync_resolve, "resolve_with_scrim", lambda *args: None)
+        monkeypatch.setattr(sync_resolve, "_try_discovery", lambda *args: None)
+
+        async def collect():
+            return [result async for result in async_resolve.resolve_url_stream_async(url)]
+
+        results = asyncio.run(collect())
+
+        assert launched == [url]
+        assert results[-1]["source"] == "scrim"
 
 
 class TestScrimNotInstalled:
