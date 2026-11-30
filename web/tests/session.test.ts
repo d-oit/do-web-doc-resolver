@@ -77,13 +77,21 @@ describe("resolveSession", () => {
   });
 
   it("keeps the session id for a valid cookie and slides its expiry", () => {
-    const { token, sessionId } = createSessionToken();
-    const session = resolveSession(requestWithCookie(`${SESSION_COOKIE}=${token}`));
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2025-01-01T00:00:00.000Z"));
+      const { token, sessionId, expiresAt } = createSessionToken();
+      vi.advanceTimersByTime(1_000);
+      const session = resolveSession(requestWithCookie(`${SESSION_COOKIE}=${token}`));
+      const refreshedExpiresAt = Number(session.token.split(".")[2]);
 
-    expect(session.sessionId).toBe(sessionId);
-    expect(session.rotated).toBe(true);
-    expect(session.token).not.toBe(token);
-    expect(verifySessionToken(session.token)).toEqual({ sessionId, expired: false });
+      expect(session.sessionId).toBe(sessionId);
+      expect(session.rotated).toBe(true);
+      expect(refreshedExpiresAt).toBeGreaterThan(expiresAt);
+      expect(verifySessionToken(session.token)).toEqual({ sessionId, expired: false });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("rotates the token but keeps the id for an expired cookie", () => {
