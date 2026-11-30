@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -114,10 +115,8 @@ async def pump(
         except (TimeoutError, ConnectionError, OSError):
             pass
         finally:
-            try:
+            with contextlib.suppress(Exception):  # the socket may already be gone
                 dst.close()
-            except Exception:  # the socket may already be gone
-                pass
 
     await asyncio.gather(copy(reader, upstream[1]), copy(upstream[0], writer))
 
@@ -177,10 +176,8 @@ async def handle(
         except (TimeoutError, ConnectionError, OSError):
             pass
         finally:
-            try:
+            with contextlib.suppress(Exception):  # already closed with the tunnel
                 writer.close()
-            except Exception:  # already closed with the tunnel
-                pass
 
 
 async def serve(

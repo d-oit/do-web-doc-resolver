@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
+import subprocess  # nosec B404 - the sandbox runner is how we reach the compose stack
 import threading
 import time
 from collections.abc import Sequence
@@ -110,7 +110,8 @@ def run_scrim(
             raise SandboxUnavailable("docker is not installed")
         command = compose_argv(args)
 
-    process = subprocess.Popen(  # noqa: S603 - argv, no shell
+    # Our own argv array, never a shell and never page-controlled input.
+    process = subprocess.Popen(  # nosec B603  # nosemgrep
         list(command),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,

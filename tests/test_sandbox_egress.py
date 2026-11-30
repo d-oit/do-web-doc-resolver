@@ -14,7 +14,7 @@ import json
 import os
 import select
 import socket
-import subprocess
+import subprocess  # nosec B404 - the tests spawn the proxy and docker for the differential probes
 import sys
 from pathlib import Path
 
@@ -142,7 +142,7 @@ class TestProxy:
         }
         env.pop("SCRIM_EGRESS_PORTS", None)
         env.pop("SCRIM_EGRESS_ALLOW", None)
-        process = subprocess.Popen(
+        process = subprocess.Popen(  # nosec B603  # nosemgrep
             [sys.executable, "-m", "scripts.sandbox.proxy", "--listen", "127.0.0.1:0"],
             cwd=REPO_ROOT,
             env=env,
