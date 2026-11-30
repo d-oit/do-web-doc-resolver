@@ -5,7 +5,7 @@ the Rust headless browser the resolver may one day use as a provider. ADR-019
 defers that provider until redirects and page-controlled subresources are
 proven to stay behind this boundary; this directory is that proof.
 
-```
+```text
          egress (internal network)        uplink (default bridge)
   scrim ──────────────▶ proxy ───────────────────────────▶ public internet
   (untrusted page)     (deny-by-default CONNECT proxy)    (NAT egress)
@@ -76,7 +76,7 @@ bash scripts/sandbox/e2e_isolation.sh                 # builds + runs the proof
 
 First build: roughly 3–8 minutes (base image pulls, the V8 prebuilt download,
 and a Rust release build). Subsequent builds reuse Docker's cache and take
-seconds. The proof itself (5 checks) runs in well under a minute once the
+seconds. The proof itself (7 checks) runs in well under a minute once the
 images exist.
 
 The proxy's env knobs (defaults shown):
