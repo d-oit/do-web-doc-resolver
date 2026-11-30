@@ -1,0 +1,31 @@
+# The Scrim headless browser, built from the pinned d-oit/scrim fork and run
+# as an unprivileged uid. The builder needs the prebuilt V8 archive (curl/tar)
+# and the workspace tooling (python3/git) the fork's build expects.
+FROM rust:1.94-bookworm AS builder
+
+# Pinned review commit of https://github.com/d-oit/scrim (feat/fail-closed-proxy).
+ARG SCRIM_COMMIT=6e5659813a3088f6749080c6d0826ddd12c0d337
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl python3 tar git \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+RUN git clone --quiet https://github.com/d-oit/scrim.git \
+    && cd scrim \
+    && git checkout --quiet "$SCRIM_COMMIT"
+RUN cargo build --release --manifest-path scrim/scrim/Cargo.toml
+
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /src/scrim/scrim/target/release/scrim /usr/local/bin/scrim
+
+USER 10001:10001
+
+ENTRYPOINT ["scrim"]
+
+CMD ["fetch", "--help"]

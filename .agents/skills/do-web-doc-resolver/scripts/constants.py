@@ -130,4 +130,6 @@ PROVIDER_TIERS: dict[str, FetchTier] = {
     "visual_clip": FetchTier.PAID_LITE,
     "stealth": FetchTier.STEALTH,
     "mistral_browser": FetchTier.PAID_BROWSER,
+    # Opt-in local JS renderer; provisional tier until the committed benchmark decides its place
+    "scrim": FetchTier.PAID_BROWSER,
 }

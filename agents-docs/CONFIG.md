@@ -32,6 +32,22 @@ Exa MCP, Jina Reader, DuckDuckGo, and direct fetch are always available — **no
 | `DO_WDR_CACHE_TTL_SYNTHESIS` | `43200` | Synthesis specific TTL |
 | `DO_WDR_CACHE_TTL_DEFAULT` | `3600` | Tiered fallback TTL |
 
+### Scrim (opt-in JS rendering)
+
+Scrim runs only inside the sandbox in `scripts/sandbox/` (ADR-019); the resolver never starts the
+browser on the host. It is absent from every default cascade, so these variables only matter when a
+provider is selected explicitly.
+
+| Variable | Default | Description |
+|---|---|---|
+| `DO_WDR_SCRIM_ENABLED` | `0` | `1` enables the `scrim` provider; anything else leaves it inert |
+| `SCRIM_TIMEOUT` | `60` | Seconds before the sandboxed browser is killed |
+| `SCRIM_MAX_OUTPUT_BYTES` | `5242880` | Output cap; exceeding it fails the attempt instead of truncating |
+
+The sandbox must be built once (`docker compose -f scripts/sandbox/compose.yaml build`) and needs a
+Docker Engine that accepts `gateway_mode_ipv4/ipv6: isolated`; an engine that rejects it fails
+network creation, which is intentional — the boundary is not optional.
+
 ## Config File (Rust CLI)
 
 The Rust CLI looks for `config.toml` in:

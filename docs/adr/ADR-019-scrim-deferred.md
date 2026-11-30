@@ -1,6 +1,8 @@
 # ADR-019: Defer the Scrim Provider Behind a Proven Egress Boundary
 
-- **Status**: Accepted
+- **Status**: Accepted; the required boundary is implemented — see
+  [`agents-docs/SCRIM_EVALUATION.md`](../../agents-docs/SCRIM_EVALUATION.md) and the proven
+  sandbox in [`scripts/sandbox/`](../../scripts/sandbox/README.md)
 - **Date**: 2026-11-21
 - **Issue**: #718
 - **Decision owner**: resolver maintainers
@@ -54,6 +56,9 @@ and CPU/memory/time/output limits.
 
 - Redirect, DNS rebinding, IPv4/IPv6 private ranges, cloud metadata endpoints,
   and subresource requests cannot escape the allow policy.
+- The Docker host is not reachable from the sandbox: a listener in the host
+  network namespace answers on a normal bridge and refuses on the sandbox
+  network (proven differentially, not assumed from `internal: true`).
 - The adapter invokes Scrim with an argv array, never shell interpolation.
 - A missing or incompatible binary returns a structured `skipped/not_installed`
   result rather than crashing the resolver.
