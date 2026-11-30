@@ -1,0 +1,107 @@
+# Scrim Provider Evaluation
+
+[Scrim](https://github.com/strelov1/scrim) is a local Rust headless browser that executes page
+JavaScript and extracts text. [ADR-019](../docs/adr/ADR-019-scrim-deferred.md) blocked a provider
+adapter until redirects and page-controlled subresources were proven to stay behind a
+deny-by-default boundary, and required the evidence below. This document is that record: what the
+adapter is, what the boundary proves, what it deliberately does not claim, and what the benchmark
+must show before the provider earns a place in a cascade.
+
+## What the provider is
+
+`scripts/providers/scrim.py`, registered as `ProviderType.SCRIM` and reachable through
+`resolve_direct(..., ProviderType.SCRIM)` and the Python CLI's `--provider scrim` (`choices` come
+from `ProviderType`). The Rust CLI keeps its own, smaller provider set and does not expose scrim.
+The provider appears in **no** default cascade order: `PROVIDER_TIERS` carries a provisional
+`PAID_BROWSER` tier so a user who selects it explicitly gets a deterministic position, and routing
+profiles are untouched.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `DO_WDR_SCRIM_ENABLED` | `0` | The only switch that makes the adapter do anything. |
+| `SCRIM_TIMEOUT` | `60` | Seconds of wall clock before the sandbox process is killed. |
+| `SCRIM_MAX_OUTPUT_BYTES` | `5242880` | Output cap; crossing it fails the attempt instead of silently truncating. |
+
+```mermaid
+flowchart TD
+    A["resolve_with_scrim(url)"] --> B{"DO_WDR_SCRIM_ENABLED=1?"}
+    B -- no --> Z["None (debug log)"]
+    B -- yes --> C{"is_safe_url(url)?"}
+    C -- no --> Y["None (SSRF warning)"]
+    C -- yes --> D{"cached?"}
+    D -- yes --> E["cached ResolvedResult"]
+    D -- no --> F["scripts.sandbox.runner: docker compose run --rm -T scrim"]
+    F -- "no docker CLI" --> X["None (skip: not_installed)"]
+    F -- "timeout / exit!=0 / over cap" --> W["None (warning)"]
+    F -- stdout --> G{"len >= MIN_CHARS?"}
+    G -- no --> V["None (thin output, next provider runs)"]
+    G -- yes --> H["ResolvedResult(source='scrim', metadata: renderer, elapsed_ms)"]
+```
+
+The adapter never spawns `scrim` itself. `scripts/sandbox/runner.py` is its only execution path:
+an argv array through `docker compose run` (no shell), a curated environment
+(`PATH`, `HOME`, `DOCKER_*` — no host credentials), a deadline, and a bounded reader thread per
+stream. Missing docker is `SandboxUnavailable`, which the provider turns into the structured skip
+ADR-019 asks for; anything else is a warning and a fall-through.
+
+## The boundary
+
+`scripts/sandbox/` (see its [README](https://github.com/d-oit/do-web-doc-resolver/blob/main/scripts/sandbox/README.md) for the operator view):
+
+```text
+egress (internal network, no external route)      uplink (default bridge)
+  scrim ──────────────────────────────────────▶ proxy ───────────────────▶ public internet
+  untrusted page,                     deny-by-default CONNECT proxy
+  SCRIM_PROXY=http://proxy:3128       audits every attempt as JSON on stderr
+```
+
+- `scrim` is attached only to the internal `egress` network, so the proxy is the only address it can
+  reach. `SCRIM_PROXY` is the fork's fail-closed transport setting: an unparseable value is fatal and
+  `NO_PROXY` is ignored, so a page cannot opt out of the proxy.
+- The `egress` network is `internal: true` **and** sets
+  `com.docker.network.bridge.gateway_mode_ipv4/ipv6: isolated`. `internal` alone stops off-host
+  routing but leaves the host's bridge address on-link, so a container can still reach anything the
+  Docker host listens on (measured: a host-network HTTP listener answered at the bridge gateway).
+  `isolated` leaves the network without a gateway at all, so the host holds no address on it.
+- `proxy` is the only dual-homed process and judges each target (`scripts/sandbox/egress_policy.py`)
+  before opening a socket — port allowlist, blocked hostnames/addresses, suffix allowlist, and every
+  address the name resolves to. It resolves DNS itself and pins the checked addresses, so DNS
+  rebinding has no window.
+- Both containers: read-only rootfs, `cap_drop: [ALL]`, `no-new-privileges`, non-root uid, bounded
+  tmpfs, `pids_limit`/`mem_limit`/`cpus`, no host mounts, no host networking.
+- The image is built from the pinned fork commit `6e56598` (`feat/fail-closed-proxy`), checked out by
+  `ARG SCRIM_COMMIT` in `Dockerfile.scrim`; the fork's proxy support is also offered upstream.
+
+## Evidence
+
+| Claim | Evidence |
+| --- | --- |
+| Opt-in, SSRF refusal, structured skip, cap, cache behaviour | `tests/test_scrim.py` |
+| Policy decisions (ports, hostnames, resolved addresses, IPv6/private ranges) | `tests/test_sandbox_egress.py` |
+| End-to-end egress isolation (allowed fetch, the resolver's own runner path, host services unreachable through a differential listener probe, denied metadata, denied loopback, no direct egress when the proxy is unset, no fallback when it is unreachable) | `bash scripts/sandbox/e2e_isolation.sh` |
+
+The e2e script judges each check from the Scrim result, the proxy's audit log, or a differential
+network probe, and tears the stack down whatever the outcome. It requires a docker daemon; the unit
+tests above do not.
+
+## Deliberately not claimed
+
+- Scrim itself is not a security boundary. It is an untrusted browser process; the sandbox is the
+  boundary.
+- The proxy is not a general HTTP forwarder — `CONNECT`-only, by design.
+- The hardening is not a seccomp/AppArmor profile or a hardened-host substitute.
+- Scrim is not a replacement for Chromium or `agent-browser`: media playback, WebGL/canvas,
+  service workers, extensions, and fidelity-sensitive rendering stay with those paths.
+- Hydration failures, empty shells, and thin output fall through to the next provider rather than
+  being returned as content.
+
+## Benchmark gate
+
+The provider moves out of "registered but absent from cascades" only with a committed benchmark:
+
+1. Run through the same `scripts.sandbox.runner` path — no independent browser invocation.
+2. Corpus: the repository's discovery benchmark URLs plus a fixed set of JS-heavy documentation
+   pages that current providers either fail or return empty shells for.
+3. Compare against `mistral_browser` and `visual_clip` per URL on: success (quality score ≥ the
+   no-noise threshold), latency, and cost (scrim is local, so local CPU/wall clock only).
+4. Commit the raw results and the derived tier/position in `PROVIDER_TIERS` and routing profiles.

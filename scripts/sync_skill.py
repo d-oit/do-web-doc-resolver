@@ -36,6 +36,11 @@ SKILL_SCRIPTS = PROJECT_ROOT / ".agents/skills/do-web-doc-resolver/scripts"
 # would only bloat or confuse the standalone skill if copied in.
 NOT_SYNCED = {"__init__.py"}
 
+# The sandbox is a container build context, not just modules: compose.yaml and the Dockerfiles are
+# as much a part of the runner's contract as runner.py is. It is mirrored as a whole tree, because
+# a modules-only copy would import cleanly and then fail at run time.
+SANDBOX_DIR = "sandbox"
+
 # Repo maintenance / CI tooling, not resolver runtime. Copying these is actively
 # wrong: sync_skill.py would ship a copy of itself, and the validators resolve
 # paths that do not exist outside this repository.
@@ -80,6 +85,14 @@ def sync_targets() -> list[tuple[str, str | None]]:
     return targets
 
 
+def sandbox_files() -> list[Path]:
+    """Every file of the sandbox tree, with paths relative to scripts/sandbox."""
+    base = MAIN_SCRIPTS / SANDBOX_DIR
+    if not base.is_dir():
+        return []
+    return sorted(p for p in base.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+
+
 def stale_mirror_files() -> list[Path]:
     """Mirror files with no counterpart in the source tree.
 
@@ -88,12 +101,21 @@ def stale_mirror_files() -> list[Path]:
     """
     if not SKILL_SCRIPTS.is_dir():
         return []
+    mirror = {p for p in SKILL_SCRIPTS.rglob("*") if p.is_file() and "__pycache__" not in p.parts}
     expected = {SKILL_SCRIPTS / (sub or "") / name for name, sub in sync_targets()}
     # sync_init() creates an empty shim at the mirror root; it is not a copy of
     # scripts/__init__.py and must not be reported as stale.
     expected.add(SKILL_SCRIPTS / "__init__.py")
-    actual = {p for p in SKILL_SCRIPTS.rglob("*.py") if "__pycache__" not in p.parts}
-    return sorted(actual - expected)
+    sandbox_src = MAIN_SCRIPTS / SANDBOX_DIR
+    expected |= {SKILL_SCRIPTS / SANDBOX_DIR / p.relative_to(sandbox_src) for p in sandbox_files()}
+    # A non-Python mirror file that still has its source is a deliberate copy; only .py files are
+    # held to sync_targets(), so a maintenance module in the mirror is still reported.
+    expected |= {
+        p
+        for p in mirror
+        if p.suffix != ".py" and (MAIN_SCRIPTS / p.relative_to(SKILL_SCRIPTS)).exists()
+    }
+    return sorted(mirror - expected)
 
 
 def get_diff(file1: Path, file2: Path | None) -> str:
@@ -142,6 +164,27 @@ def sync_file(filename: str, dry_run: bool = False, subdir: str | None = None) -
     shutil.copy2(src, dst)
     print(f"  SYNC {filename}")
     return True
+
+
+def sync_sandbox(dry_run: bool = False) -> int:
+    """Mirror the sandbox tree, keeping its relative layout."""
+    base = MAIN_SCRIPTS / SANDBOX_DIR
+    synced = 0
+    for src in sandbox_files():
+        rel = src.relative_to(base)
+        dst = SKILL_SCRIPTS / SANDBOX_DIR / rel
+        label = f"{SANDBOX_DIR}/{rel}"
+        if dst.exists() and filecmp.cmp(src, dst):
+            print(f"  OK   {label} (already in sync)")
+            continue
+        if dry_run:
+            print(f"  {'WOULD SYNC' if dst.exists() else 'WOULD CREATE'} {label}")
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+            print(f"  SYNC {label}")
+        synced += 1
+    return synced
 
 
 def sync_utils_package(dry_run: bool = False) -> int:
@@ -196,6 +239,7 @@ def main():
         if sync_file(filename, dry_run, subdir=subdir):
             synced += 1
     synced += sync_utils_package(dry_run)
+    synced += sync_sandbox(dry_run)
     sync_init(dry_run)
 
     # Remove mirror files with no source counterpart.
@@ -239,6 +283,17 @@ def main():
                     all_ok = False
             elif src.exists() and not dst.exists():
                 print(f"  MISS {label}")
+                all_ok = False
+
+        sandbox_src = MAIN_SCRIPTS / SANDBOX_DIR
+        for src in sandbox_files():
+            rel = src.relative_to(sandbox_src)
+            dst = SKILL_SCRIPTS / SANDBOX_DIR / rel
+            label = f"{SANDBOX_DIR}/{rel}"
+            if dst.exists() and filecmp.cmp(src, dst):
+                print(f"  OK   {label}")
+            else:
+                print(f"  FAIL {label}")
                 all_ok = False
 
         if all_ok:

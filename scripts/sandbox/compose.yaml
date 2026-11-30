@@ -1,0 +1,76 @@
+# ADR-019 sandbox: a disposable, fail-closed egress boundary for Scrim.
+#
+# Topology:
+#   scrim (egress only) ---> proxy (egress + uplink) ---> the public internet
+# The egress network is internal (no external route), so the proxy is the only
+# process with a path out of the sandbox and it is the only dual-homed one.
+# Nothing here mounts host files, passes host credentials, or uses host
+# networking; both services run as non-root uids on read-only root filesystems.
+name: wdr-sandbox
+
+services:
+  proxy:
+    build:
+      context: ..
+      dockerfile: sandbox/Dockerfile.proxy
+    networks:
+      - egress
+      - uplink
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    pids_limit: 256
+    mem_limit: 256m
+    cpus: 0.5
+    user: "10001:10001"
+    restart: "no"
+    healthcheck:
+      # `docker compose run scrim` waits for this; the proxy logs readiness but a
+      # listening socket is the only thing the runner can rely on.
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 1s
+
+  scrim:
+    build:
+      context: .
+      dockerfile: Dockerfile.scrim
+    networks:
+      - egress
+    environment:
+      # The transport half of the boundary: an unparseable value is fatal and
+      # NO_PROXY is ignored, so every request must go through the proxy.
+      SCRIM_PROXY: http://proxy:3128
+      # Bounded, writable profile inside the read-only rootfs.
+      HOME: /profile
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+      - /profile:size=256m,mode=1777
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: 1.0
+    user: "10001:10001"
+    restart: "no"
+    depends_on:
+      proxy:
+        condition: service_healthy
+
+networks:
+  egress:
+    internal: true
+    driver_opts:
+      # `internal: true` stops off-host routing, but the host's own bridge address stays on-link:
+      # without these, a container connects to anything the Docker host listens on (verified: an
+      # HTTP listener in the host network namespace was reachable at the bridge gateway).
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+      com.docker.network.bridge.gateway_mode_ipv6: isolated
+  uplink:
