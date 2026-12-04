@@ -3,7 +3,7 @@
 # and the workspace tooling (python3/git) the fork's build expects.
 FROM rust:1.94-bookworm AS builder
 
-# Pinned head of d-oit/scrim PR #4's fail-closed proxy implementation.
+# Pinned head of upstream strelov1/scrim PR #4, mirrored in d-oit/scrim.
 ARG SCRIM_COMMIT=55cc80cba6ba378d62b5b886653c97129e79d3bf
 
 RUN apt-get update \
