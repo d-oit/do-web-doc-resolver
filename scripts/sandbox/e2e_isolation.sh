@@ -70,7 +70,7 @@ phase "starting the proxy on the egress network"
 
 ready=0
 for _ in $(seq 1 60); do
-    if "${COMPOSE[@]}" logs --no-log-prefix proxy 2>&1 | grep -q '"event": "listening"'; then
+    if grep -q '"event": "listening"' < <("${COMPOSE[@]}" logs --no-log-prefix proxy 2>&1); then
         ready=1
         break
     fi
