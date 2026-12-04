@@ -1,6 +1,6 @@
 # Scrim Provider Evaluation
 
-[Scrim](https://github.com/strelov1/scrim) is a local Rust headless browser that executes page
+[Scrim fork](https://github.com/d-oit/scrim), based on upstream [scrim](https://github.com/strelov1/scrim), is a local Rust headless browser that executes page
 JavaScript and extracts text. [ADR-019](../docs/adr/ADR-019-scrim-deferred.md) blocked a provider
 adapter until redirects and page-controlled subresources were proven to stay behind a
 deny-by-default boundary, and required the evidence below. This document is that record: what the
@@ -69,8 +69,7 @@ egress (internal network, no external route)      uplink (default bridge)
   rebinding has no window.
 - Both containers: read-only rootfs, `cap_drop: [ALL]`, `no-new-privileges`, non-root uid, bounded
   tmpfs, `pids_limit`/`mem_limit`/`cpus`, no host mounts, no host networking.
-- The image is built from the pinned fork commit `6e56598` (`feat/fail-closed-proxy`), checked out by
-  `ARG SCRIM_COMMIT` in `Dockerfile.scrim`; the fork's proxy support is also offered upstream.
+- The image is built from the pinned fork commit `55cc80c` (the head of [PR #4](https://github.com/strelov1/scrim/pull/4)), checked out by `ARG SCRIM_COMMIT` in `Dockerfile.scrim`. PR #4 is still open upstream, so the resolver deliberately builds from the maintained `d-oit/scrim` fork rather than assuming an upstream release contains the proxy hardening.
 
 ## Evidence
 
