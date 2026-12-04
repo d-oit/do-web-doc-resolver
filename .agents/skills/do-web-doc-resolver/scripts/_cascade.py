@@ -176,7 +176,19 @@ def cascade_stream(
                                 outcome="low_quality",
                             )
                     else:
-                        circuit_breakers.record_failure(p_name_done)
+                        from scripts.providers.errors import ProviderErrorKind, pop_failure
+
+                        failure = pop_failure(p_name_done)
+                        kind = failure.kind if failure else ProviderErrorKind.UNKNOWN
+                        # Auth/SSRF/bot/no-key are provider-state, not outages —
+                        # do not trip the breaker for them.
+                        if kind not in (
+                            ProviderErrorKind.AUTH,
+                            ProviderErrorKind.SSRF_BLOCKED,
+                            ProviderErrorKind.BOT_CHALLENGE,
+                            ProviderErrorKind.NO_KEY,
+                        ):
+                            circuit_breakers.record_failure(p_name_done)
                         metrics.record_provider(pt_done, latency, False)
                         routing_memory.record(
                             routing_key,
@@ -184,7 +196,7 @@ def cascade_stream(
                             False,
                             latency,
                             0.0,
-                            outcome="no_result",
+                            outcome=f"no_result:{kind.value}",
                         )
 
                 if found_final:

@@ -50,6 +50,8 @@ MAX_CHARS: int = int(_env("WEB_RESOLVER_MAX_CHARS", 8000))
 # provider no longer accepts content the scorer is guaranteed to reject.
 MIN_CHARS: int = int(_env("WEB_RESOLVER_MIN_CHARS", 500))
 DEFAULT_TIMEOUT: int = int(_env("WEB_RESOLVER_TIMEOUT", 30))
+DEFAULT_MAX_RETRIES: int = int(_env("WEB_RESOLVER_MAX_RETRIES", 3))
+DEFAULT_RETRY_DELAY_SECONDS: float = float(_env("WEB_RESOLVER_RETRY_DELAY", 0.5))
 EXA_RESULTS: int = int(_env("WEB_RESOLVER_EXA_RESULTS", 5, "exa_results"))
 TAVILY_RESULTS: int = int(_env("WEB_RESOLVER_TAVILY_RESULTS", 5, "tavily_results"))
 DDG_RESULTS: int = int(_env("WEB_RESOLVER_DDG_RESULTS", 5, "ddg_results"))
