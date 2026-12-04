@@ -3,8 +3,8 @@
 # and the workspace tooling (python3/git) the fork's build expects.
 FROM rust:1.94-bookworm AS builder
 
-# Pinned review commit of https://github.com/d-oit/scrim (feat/fail-closed-proxy).
-ARG SCRIM_COMMIT=6e5659813a3088f6749080c6d0826ddd12c0d337
+# Pinned head of d-oit/scrim PR #4's fail-closed proxy implementation.
+ARG SCRIM_COMMIT=55cc80cba6ba378d62b5b886653c97129e79d3bf
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl python3 tar git \
