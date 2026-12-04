@@ -1,6 +1,6 @@
 """Scrim provider: optional local JavaScript rendering, inside a fail-closed sandbox.
 
-Scrim (https://github.com/strelov1/scrim) is a minimal MIT-licensed headless browser that executes
+Scrim (https://github.com/d-oit/scrim), forked from https://github.com/strelov1/scrim, is a minimal MIT-licensed headless browser that executes
 page JavaScript and extracts text. It follows redirects and fetches page-chosen subresources on its
 own, so this adapter never runs it on the host: it runs the pinned build through
 ``scripts.sandbox.runner`` (ADR-019), a container whose only reachable address is a deny-by-default
