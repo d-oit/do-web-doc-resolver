@@ -67,7 +67,7 @@ jobs:
       - name: Install CLI UI dependencies
         run: |
           npm install --global "pnpm@$PNPM_VERSION"
-          pnpm install --ignore-workspace
+          pnpm install --frozen-lockfile
         working-directory: cli/ui
 
       - name: Install pinned do-harness

@@ -36,7 +36,7 @@ jobs:
       - name: Install pinned pnpm without the self-switching bootstrap
         run: npm install --global "pnpm@$PNPM_VERSION"
 
-      - run: pnpm install --ignore-workspace
+      - run: pnpm install --frozen-lockfile
         working-directory: cli/ui
 
       - run: pnpm lint
@@ -56,7 +56,7 @@ jobs:
       - name: Install pinned pnpm without the self-switching bootstrap
         run: npm install --global "pnpm@$PNPM_VERSION"
 
-      - run: pnpm install --ignore-workspace
+      - run: pnpm install --frozen-lockfile
         working-directory: cli/ui
 
       - run: pnpm test
