@@ -142,6 +142,7 @@ impl Default for SemanticCacheConfig {
     }
 }
 
+mod normalize;
 mod ops;
 mod synthesis;
 #[cfg(test)]

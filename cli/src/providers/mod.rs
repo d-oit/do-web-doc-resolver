@@ -3,6 +3,7 @@
 //! Each provider is in its own module.
 
 pub mod direct_fetch;
+pub mod direct_fetch_html;
 pub mod docling;
 pub mod duckduckgo;
 pub mod exa_mcp;
