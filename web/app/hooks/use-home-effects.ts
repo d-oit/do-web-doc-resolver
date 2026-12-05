@@ -9,7 +9,6 @@ export function useKeyboardShortcuts(
   setShowShortcuts: (v: boolean | ((prev: boolean) => boolean)) => void,
   setQuery: (v: string) => void,
 ) {
-  // biome-ignore lint/correctness/useQwikValidLexicalScope: React/Next.js hook, not Qwik. This rule (Biome Qwik domain, port of eslint-plugin-qwik valid-lexical-scope) only applies inside Qwik $-scopes (component$, useTask$); standard React useEffect capture is serializable-safe here and the repo has no Qwik code.
   useEffect(() => {
     // biome-ignore lint/correctness/useQwikValidLexicalScope: React/Next.js hook, not Qwik. This rule (Biome Qwik domain, port of eslint-plugin-qwik valid-lexical-scope) only applies inside Qwik $-scopes (component$, useTask$); a plain React event-handler const needs no $() wrapper and the repo has no Qwik code.
     const handleKeyDown = (e: KeyboardEvent) => {
