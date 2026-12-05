@@ -17,7 +17,7 @@ from typing import Any, cast
 from scripts._routing_utils import DEFAULT_PROVIDER_STATS, compute_p75_latency
 from scripts.routing_context import is_query_context_key
 from scripts.routing_outcomes import (
-    CONTENT_OUTCOMES,
+    KNOWN_OUTCOMES,
     MIN_EVIDENCE,
     TRANSPORT_OUTCOMES,
     confidence,
@@ -159,8 +159,8 @@ class RoutingMemory:
         content failure counter.
         """
         resolved = outcome or ("success" if success else "low_quality")
-        if resolved not in CONTENT_OUTCOMES and resolved not in TRANSPORT_OUTCOMES:
-            resolved = "unknown" if resolved != "no_result" else "no_result"
+        if resolved not in KNOWN_OUTCOMES:
+            resolved = "unknown"
         with self._lock:
             stats = self.domain_stats[domain][provider]
             record_stats(

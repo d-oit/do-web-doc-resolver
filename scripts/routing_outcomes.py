@@ -24,13 +24,40 @@ TRANSPORT_OUTCOMES = frozenset(
         "transport_error",
     }
 )
-KNOWN_OUTCOMES = CONTENT_OUTCOMES | TRANSPORT_OUTCOMES | {"no_result", "unknown"}
+NO_RESULT_KINDS = frozenset(
+    {
+        "no_key",
+        "rate_limited",
+        "auth",
+        "quota",
+        "transient",
+        "not_found",
+        "thin_content",
+        "ssrf_blocked",
+        "bot_challenge",
+        "unknown",
+    }
+)
+NO_RESULT_OUTCOMES = frozenset(f"no_result:{kind}" for kind in NO_RESULT_KINDS)
+KNOWN_OUTCOMES = (
+    CONTENT_OUTCOMES | TRANSPORT_OUTCOMES | {"no_result", "unknown"} | NO_RESULT_OUTCOMES
+)
 
 
 class Outcome(StrEnum):
     SUCCESS = "success"
     LOW_QUALITY = "low_quality"
     NO_RESULT = "no_result"
+    NO_RESULT_NO_KEY = "no_result:no_key"
+    NO_RESULT_RATE_LIMITED = "no_result:rate_limited"
+    NO_RESULT_AUTH = "no_result:auth"
+    NO_RESULT_QUOTA = "no_result:quota"
+    NO_RESULT_TRANSIENT = "no_result:transient"
+    NO_RESULT_NOT_FOUND = "no_result:not_found"
+    NO_RESULT_THIN_CONTENT = "no_result:thin_content"
+    NO_RESULT_SSRF_BLOCKED = "no_result:ssrf_blocked"
+    NO_RESULT_BOT_CHALLENGE = "no_result:bot_challenge"
+    NO_RESULT_UNKNOWN = "no_result:unknown"
     BLOCKED = "blocked"
     RATE_LIMITED = "rate_limited"
     TIMEOUT = "timeout"
@@ -233,6 +260,8 @@ __all__ = [
     "DEFAULT_PROVIDER_STATS",
     "KNOWN_OUTCOMES",
     "MIN_EVIDENCE",
+    "NO_RESULT_KINDS",
+    "NO_RESULT_OUTCOMES",
     "Outcome",
     "TRANSPORT_OUTCOMES",
     "confidence",
