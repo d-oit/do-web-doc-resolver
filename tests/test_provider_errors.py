@@ -63,7 +63,9 @@ def test_retry_transient_does_not_retry_auth():
 
     def _auth():
         calls["n"] += 1
-        raise httpx.HTTPStatusError("401 Unauthorized", request=None, response=None)  # type: ignore[arg-type]
+        raise httpx.HTTPStatusError(
+            "401 Unauthorized", request=None, response=None
+        )  # type: ignore[arg-type]
 
     # HTTPStatusError without a response still classifies (unknown/auth path);
     # key assertion: only one attempt for non-retryable failures.
@@ -79,7 +81,6 @@ def test_retry_transient_does_not_retry_auth():
     assert retry_transient("jina", _auth2) is None
     assert calls["n"] == 1
     assert pop_failure("jina").kind == ProviderErrorKind.AUTH
-
 
 
 def test_retry_transient_retries_typed_http_failures(monkeypatch):
@@ -109,7 +110,6 @@ def test_retry_transient_preserves_final_http_failure(monkeypatch):
     assert calls["n"] == 3
     failure = pop_failure("jina")
     assert failure.kind == ProviderErrorKind.TRANSIENT
-
 
 
 def test_retry_transient_keeps_last_failure_when_next_attempt_returns_none(monkeypatch):

@@ -39,7 +39,12 @@ NO_RESULT_KINDS = frozenset(
     }
 )
 NO_RESULT_OUTCOMES = frozenset(f"no_result:{kind}" for kind in NO_RESULT_KINDS)
-KNOWN_OUTCOMES = CONTENT_OUTCOMES | TRANSPORT_OUTCOMES | {"no_result", "unknown"} | NO_RESULT_OUTCOMES
+KNOWN_OUTCOMES = (
+    CONTENT_OUTCOMES
+    | TRANSPORT_OUTCOMES
+    | {"no_result", "unknown"}
+    | NO_RESULT_OUTCOMES
+)
 
 
 class Outcome(StrEnum):
