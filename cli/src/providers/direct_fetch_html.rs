@@ -181,8 +181,15 @@ impl StripperState {
                 self.skip_content_depth = self.skip_content_depth.saturating_sub(1);
             } else if !tag_lower.trim().ends_with('/') {
                 self.skip_content_depth += 1;
-                if let Some(alt) = get_attribute(tag_content, "alttext") {
-                    let formula = alt.trim().to_string();
+                // Legacy markup carries the TeX source in `alttext`; current
+                // MediaWiki emits `<math data-mw='{"body":{"extsrc":"..."}}'>`
+                // with MathML children instead. Prefer alttext, fall back to
+                // the extsrc LaTeX source so formulas keep extracting as $..$.
+                let formula = get_attribute(tag_content, "alttext").or_else(|| {
+                    get_attribute(tag_content, "data-mw").and_then(|dm| extract_extsrc(&dm))
+                });
+                if let Some(formula) = formula {
+                    let formula = formula.trim().to_string();
                     let normalized = normalize_formula(&formula);
                     if !formula.is_empty() && normalized != self.last_formula {
                         self.result.push_str(" $");
@@ -296,6 +303,48 @@ impl StripperState {
             }
         }
     }
+}
+
+/// Extract the `extsrc` TeX source from a MediaWiki `data-mw` attribute value.
+///
+/// The value is JSON like `{"body":{"extsrc":"\\textstyle x^2"}}`; parse
+/// just that key with minimal unescaping (`\\` -> `\`, `\"` -> `"`)
+/// instead of pulling in a JSON dependency for one attribute.
+fn extract_extsrc(data_mw: &str) -> Option<String> {
+    let key = data_mw.find("\"extsrc\"")?;
+    let after_key = &data_mw[key + "\"extsrc\"".len()..];
+    let colon = after_key.find(':')?;
+    let mut chars = after_key[colon + 1..].trim_start().chars();
+    if chars.next()? != '"' {
+        return None;
+    }
+    let rest = chars.as_str();
+    let mut out = String::with_capacity(rest.len());
+    let mut escaped = false;
+    for ch in rest.chars() {
+        if escaped {
+            match ch {
+                '\\' => out.push('\\'),
+                '"' => out.push('"'),
+                '/' => out.push('/'),
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                _ => {
+                    out.push('\\');
+                    out.push(ch);
+                }
+            }
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == '"' {
+            return Some(out);
+        } else {
+            out.push(ch);
+        }
+    }
+    None
 }
 
 /// Normalize a LaTeX formula for deduplication

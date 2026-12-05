@@ -58,10 +58,11 @@ def test_nightly_direct_fetch_latex_extraction():
     )
 
     content = result.stdout
-    # Wikipedia uses {\displaystyle ...} in alt text.
-    assert "{\\displaystyle" in content
+    # Wikipedia renders math as MathML; TeX lives in <math data-mw extsrc>
+    # (verified 2026-12-05), extracted as $...$ by direct_fetch.
+    assert "$\\textstyle ax^2 + bx + c = 0$" in content
     # Check for standard quadratic formula part
-    assert "b^{2}-4ac" in content
+    assert "b^2 - 4ac" in content
 
 
 @pytest.mark.integration

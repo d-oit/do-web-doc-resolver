@@ -170,6 +170,18 @@ mod tests {
     }
 
     #[test]
+    fn test_math_data_mw_extsrc() {
+        // Current MediaWiki markup: TeX source lives in data-mw extsrc.
+        let html = r#"<math class="mwe-math-element" data-mw='{"name":"math","attrs":{},"body":{"extsrc":"\\textstyle ax^2 + bx + c = 0"}}'><mrow><mi>x</mi></mrow></math>"#;
+        let result = strip_html(html);
+        assert!(
+            result.contains("$\\textstyle ax^2 + bx + c = 0$"),
+            "got: {result}"
+        );
+        assert!(!result.contains("<mrow>"));
+    }
+
+    #[test]
     fn test_strip_html_quotes_in_tags() {
         let html = r#"<div data-json='{"foo": ">"}'>leaked content</div>"#;
         let result = strip_html(html);

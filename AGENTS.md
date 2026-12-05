@@ -122,3 +122,5 @@ Detailed reference material in `agents-docs/`:
 ### File Limits
 
 - Source files must remain under 500 lines per file (`MAX_LINES_PER_SOURCE_FILE=500`).
+- Enforced with zero exemptions by `scripts/check_file_size.py` (CI sensor
+  `validate-file-size`); split oversized modules into focused submodules.

@@ -28,9 +28,10 @@ def test_cli_direct_fetch_latex():
     )
 
     content = result.stdout
-    # Wikipedia uses {\displaystyle ...} in alt tags
-    assert "{\\displaystyle" in content
-    assert "ax^{2}+bx+c=0" in content
+    # Wikipedia renders math as MathML; TeX lives in <math data-mw extsrc>
+    # (verified 2026-12-05), extracted as $...$ by direct_fetch
+    assert "$\\textstyle ax^2 + bx + c = 0$" in content
+    assert "\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}" in content
 
 
 @pytest.mark.integration
