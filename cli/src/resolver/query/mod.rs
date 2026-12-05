@@ -12,9 +12,7 @@ use crate::metrics::ResolveMetrics;
 use crate::negative_cache::NegativeCache;
 use crate::providers::MistralWebSearchProvider;
 use crate::providers::rate_limiter::RateLimiterRegistry;
-use crate::providers::{
-    DuckDuckGoProvider, ExaMcpProvider, ExaSdkProvider, QueryProvider, SerperProvider,
-};
+use crate::providers::{DuckDuckGoProvider, ExaMcpProvider, ExaSdkProvider, SerperProvider};
 use crate::quality::score_content;
 use crate::routing::plan_provider_order;
 use crate::routing_context::query_routing_key;
@@ -29,17 +27,19 @@ use tokio::sync::RwLock;
 
 use super::cascade::{build_budget, classify_error};
 
+mod provider_search;
+
 #[cfg(test)]
 mod query_tests;
 
 /// Query cascade resolver
 pub struct QueryCascade {
     pub(crate) exa_mcp: ExaMcpProvider,
-    exa_sdk: ExaSdkProvider,
-    tavily: crate::providers::TavilyProvider,
-    serper: SerperProvider,
+    pub(crate) exa_sdk: ExaSdkProvider,
+    pub(crate) tavily: crate::providers::TavilyProvider,
+    pub(crate) serper: SerperProvider,
     pub(crate) duckduckgo: DuckDuckGoProvider,
-    mistral_ws: MistralWebSearchProvider,
+    pub(crate) mistral_ws: MistralWebSearchProvider,
 }
 
 impl QueryCascade {
@@ -52,41 +52,6 @@ impl QueryCascade {
             serper: SerperProvider::new(),
             duckduckgo: DuckDuckGoProvider::new(),
             mistral_ws: MistralWebSearchProvider::new(),
-        }
-    }
-
-    /// Search using a specific provider
-    pub async fn search_with_provider(
-        &self,
-        query: &str,
-        provider_type: ProviderType,
-        exa_limit: usize,
-        tavily_limit: usize,
-    ) -> Result<Vec<ResolvedResult>, ResolverError> {
-        macro_rules! try_provider {
-            ($provider:expr, $query:expr, $limit:expr, $name:expr) => {
-                if $provider.is_available() {
-                    $provider.search($query, $limit).await
-                } else {
-                    Err(ResolverError::Provider(format!("{} unavailable", $name)))
-                }
-            };
-        }
-        match provider_type {
-            ProviderType::ExaMcp => try_provider!(self.exa_mcp, query, exa_limit, "exa_mcp"),
-            ProviderType::Exa => try_provider!(self.exa_sdk, query, exa_limit, "exa"),
-            ProviderType::Tavily => try_provider!(self.tavily, query, tavily_limit, "tavily"),
-            ProviderType::Serper => try_provider!(self.serper, query, exa_limit, "serper"),
-            ProviderType::DuckDuckGo => {
-                try_provider!(self.duckduckgo, query, exa_limit, "duckduckgo")
-            }
-            ProviderType::MistralWebSearch => {
-                try_provider!(self.mistral_ws, query, exa_limit, "mistral_websearch")
-            }
-            _ => Err(ResolverError::Provider(format!(
-                "Invalid query provider: {}",
-                provider_type
-            ))),
         }
     }
 
@@ -517,22 +482,6 @@ impl QueryCascade {
             Duration::from_secs(ttl_secs),
             HashMap::new(),
         );
-    }
-
-    /// Combine all cache-hit result chunks into one and re-score it, so the
-    /// hit path assigns a score exactly like the cache-miss path does.
-    fn combine_cache_results(results: &[ResolvedResult]) -> ResolvedResult {
-        let mut first = results[0].clone();
-        if results.len() > 1 {
-            let combined_content = results
-                .iter()
-                .filter_map(|r| r.content.as_deref())
-                .collect::<Vec<_>>()
-                .join("\n\n");
-            first.content = Some(combined_content);
-            first.score = score_result(&first.url, first.content.as_deref().unwrap_or(""));
-        }
-        first
     }
 }
 

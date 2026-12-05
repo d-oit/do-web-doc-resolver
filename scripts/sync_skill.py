@@ -48,6 +48,7 @@ MAINTENANCE_ONLY = {
     "diagnose_providers.py",
     "doc_models.py",
     "doc_validator.py",
+    "doc_fixers.py",
     "bench_discovery.py",
     "evaluate_routing.py",
     "harness_select.py",

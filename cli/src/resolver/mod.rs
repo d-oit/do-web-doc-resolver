@@ -11,6 +11,7 @@
 pub mod cascade;
 mod query;
 mod url;
+mod url_provider;
 
 pub use cascade::is_url;
 

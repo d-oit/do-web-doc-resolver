@@ -2,9 +2,7 @@
 """Enforce the 500-line source-file limit (AGENTS.md MAX_LINES_PER_SOURCE_FILE).
 
 Covers Python (scripts/), TypeScript/TSX (web/) and Rust (cli/src/).
-Test fixtures, generated lockfiles and vendored skill mirrors are excluded;
-the six grandfathered violations from Plan 22 are reported but do not fail
-until D15/D29 land.
+Test fixtures, generated lockfiles and vendored skill mirrors are excluded.
 """
 
 from __future__ import annotations
@@ -13,16 +11,6 @@ import sys
 from pathlib import Path
 
 LIMIT = 500
-
-# Six known violations (Plan 22 D15/D29) — reported but exempt from failure.
-GRANDFATHERED = {
-    "cli/src/providers/direct_fetch.rs",
-    "cli/src/resolver/url.rs",
-    "web/app/page.tsx",
-    "cli/src/semantic_cache/ops.rs",
-    "cli/src/resolver/query/mod.rs",
-    "scripts/doc_validator.py",
-}
 
 PATTERNS = [
     ("scripts", "*.py"),
@@ -54,10 +42,8 @@ def main() -> int:
                 continue
             if lines > LIMIT:
                 rel = str(path.relative_to(root))
-                flag = " (grandfathered)" if rel in GRANDFATHERED else ""
-                print(f"{rel}: {lines} lines > {LIMIT}{flag}")
-                if rel not in GRANDFATHERED:
-                    violations.append(rel)
+                print(f"{rel}: {lines} lines > {LIMIT}")
+                violations.append(rel)
     if violations:
         print(f"\nFAIL: {len(violations)} new file-size violation(s).")
         return 1
