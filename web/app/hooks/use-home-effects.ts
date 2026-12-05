@@ -3,6 +3,7 @@
 import { useEffect, type RefObject } from "react";
 import { getTopDomains } from "@/lib/records";
 
+// biome-ignore lint/correctness/useQwikValidLexicalScope: React/Next.js hook, not Qwik. This rule (Biome Qwik domain, port of eslint-plugin-qwik valid-lexical-scope) only applies inside Qwik $-scopes (component$, useTask$); standard React useEffect capture is serializable-safe here and the repo has no Qwik code.
 export function useKeyboardShortcuts(
   inputRef: RefObject<HTMLInputElement | null>,
   showShortcuts: boolean,
@@ -29,7 +30,11 @@ export function useKeyboardShortcuts(
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    // Braces: @typescript-eslint/no-confusing-void-expression forbids
+    // returning a void expression from an arrow-function shorthand.
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [showShortcuts, inputRef, setQuery, setShowShortcuts]);
 }
 
