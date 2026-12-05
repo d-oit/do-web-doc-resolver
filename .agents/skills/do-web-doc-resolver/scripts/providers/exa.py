@@ -11,6 +11,13 @@ import httpx
 
 from scripts.constants import EXA_RESULTS, MAX_CHARS
 from scripts.models import ResolvedResult
+from scripts.providers.errors import (
+    ProviderErrorKind,
+    classify_exception,
+    classify_http_status,
+    fail,
+    record_failure,
+)
 from scripts.utils import _get_from_cache, _save_to_cache, get_session
 from scripts.utils.async_http import get_async_client
 
@@ -38,6 +45,7 @@ async def resolve_with_exa_mcp_async(
     from scripts.providers import _is_rate_limited
 
     if _is_rate_limited("exa_mcp"):
+        fail("exa_mcp", ProviderErrorKind.RATE_LIMITED, "cooldown active")
         return None
     try:
         mcp_request = {
@@ -54,7 +62,13 @@ async def resolve_with_exa_mcp_async(
             timeout=25,
         )
         if response.status_code != 200:
-            logger.warning("Exa MCP HTTP %s for query: %s", response.status_code, query)
+            record_failure(
+                classify_http_status(
+                    "exa_mcp",
+                    response.status_code,
+                    f"HTTP {response.status_code} for query: {query}",
+                )
+            )
             return None
         for line in response.text.split("\n"):
             if line.startswith("data: "):
@@ -62,18 +76,28 @@ async def resolve_with_exa_mcp_async(
                 if data.get("result") and data["result"].get("content"):
                     content = data["result"]["content"][0].get("text", "")
                     if not content:
-                        logger.warning("Exa MCP returned empty content for query: %s", query)
+                        fail(
+                            "exa_mcp",
+                            ProviderErrorKind.THIN_CONTENT,
+                            f"empty content for query: {query}",
+                            log_level=logging.WARNING,
+                        )
                         return None
                     result = ResolvedResult(
                         source="exa_mcp", content=content[:max_chars], query=query
                     )
                     _save_to_cache(query, "exa_mcp", result.to_dict())
                     return result
-        logger.warning("Exa MCP returned no usable content for query: %s", query)
+        fail(
+            "exa_mcp",
+            ProviderErrorKind.NOT_FOUND,
+            f"no usable content for query: {query}",
+            log_level=logging.WARNING,
+        )
     except json.JSONDecodeError as e:
-        logger.warning("Exa MCP JSON parse failed: %s", e)
+        record_failure(classify_exception("exa_mcp", e))
     except httpx.RequestError as e:
-        logger.warning("Exa MCP resolution failed: %s: %s", type(e).__name__, e)
+        record_failure(classify_exception("exa_mcp", e))
     return None
 
 
@@ -84,12 +108,12 @@ async def resolve_with_exa_async(query: str, max_chars: int = MAX_CHARS) -> Reso
         return ResolvedResult(**cached)
     api_key = os.getenv("EXA_API_KEY")
     if not api_key:
-        logger.debug("Exa skipped: no API key")
+        fail("exa", ProviderErrorKind.NO_KEY, "no API key")
         return None
     from scripts.providers import _is_rate_limited, _set_rate_limit
 
     if _is_rate_limited("exa"):
-        logger.debug("Exa skipped: rate limited")
+        fail("exa", ProviderErrorKind.RATE_LIMITED, "cooldown active")
         return None
     try:
         from exa_py import Exa
@@ -105,27 +129,36 @@ async def resolve_with_exa_async(query: str, max_chars: int = MAX_CHARS) -> Reso
         loop = asyncio.get_event_loop()
         res = await loop.run_in_executor(get_shared_pool(), _sync_search)
         if not res or not res.results:
-            logger.warning("Exa returned no results for query: %s", query)
+            fail(
+                "exa",
+                ProviderErrorKind.NOT_FOUND,
+                f"no results for query: {query}",
+                log_level=logging.WARNING,
+            )
             return None
         extracted = [_get_result_text(r) for r in res.results]
         content = "\n\n---\n\n".join([t for t in extracted if t])
         if not content:
-            logger.warning("Exa returned empty content for query: %s", query)
+            fail(
+                "exa",
+                ProviderErrorKind.THIN_CONTENT,
+                f"empty content for query: {query}",
+                log_level=logging.WARNING,
+            )
             return None
         result = ResolvedResult(source="exa", content=content[:max_chars], query=query)
         _save_to_cache(query, "exa", result.to_dict())
         return result
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — classified, not swallowed
         status = getattr(e, "status_code", None)
-        if status == 401:
-            logger.warning("Exa failed: 401 Unauthorized — API key may be invalid or expired")
-        elif status == 429:
-            logger.warning("Exa failed: 429 Rate limited — setting cooldown")
-            _set_rate_limit("exa")
-        elif status == 403:
-            logger.warning("Exa failed: 403 Forbidden — %s", e)
+        if isinstance(status, int):
+            failure = classify_http_status("exa", status, f"{type(e).__name__}: {e}")
         else:
-            logger.warning("Exa resolution failed: %s: %s", type(e).__name__, e)
+            failure = classify_exception("exa", e)
+        record_failure(failure)
+        if failure.kind == ProviderErrorKind.RATE_LIMITED:
+            _set_rate_limit("exa")
+        logger.warning("Exa failed (%s): %s", failure.kind.value, failure.detail)
         return None
 
 
@@ -136,6 +169,7 @@ def resolve_with_exa_mcp(query: str, max_chars: int = MAX_CHARS) -> ResolvedResu
     from scripts.providers import _is_rate_limited
 
     if _is_rate_limited("exa_mcp"):
+        fail("exa_mcp", ProviderErrorKind.RATE_LIMITED, "cooldown active")
         return None
     try:
         mcp_request = {
@@ -152,7 +186,13 @@ def resolve_with_exa_mcp(query: str, max_chars: int = MAX_CHARS) -> ResolvedResu
             timeout=25,
         )
         if response.status_code != 200:
-            logger.warning("Exa MCP HTTP %s for query: %s", response.status_code, query)
+            record_failure(
+                classify_http_status(
+                    "exa_mcp",
+                    response.status_code,
+                    f"HTTP {response.status_code} for query: {query}",
+                )
+            )
             return None
         for line in response.text.split("\n"):
             if line.startswith("data: "):
@@ -160,18 +200,28 @@ def resolve_with_exa_mcp(query: str, max_chars: int = MAX_CHARS) -> ResolvedResu
                 if data.get("result") and data["result"].get("content"):
                     content = data["result"]["content"][0].get("text", "")
                     if not content:
-                        logger.warning("Exa MCP returned empty content for query: %s", query)
+                        fail(
+                            "exa_mcp",
+                            ProviderErrorKind.THIN_CONTENT,
+                            f"empty content for query: {query}",
+                            log_level=logging.WARNING,
+                        )
                         return None
                     result = ResolvedResult(
                         source="exa_mcp", content=content[:max_chars], query=query
                     )
                     _save_to_cache(query, "exa_mcp", result.to_dict())
                     return result
-        logger.warning("Exa MCP returned no usable content for query: %s", query)
+        fail(
+            "exa_mcp",
+            ProviderErrorKind.NOT_FOUND,
+            f"no usable content for query: {query}",
+            log_level=logging.WARNING,
+        )
     except json.JSONDecodeError as e:
-        logger.warning("Exa MCP JSON parse failed: %s", e)
+        record_failure(classify_exception("exa_mcp", e))
     except httpx.RequestError as e:
-        logger.warning("Exa MCP resolution failed: %s: %s", type(e).__name__, e)
+        record_failure(classify_exception("exa_mcp", e))
     return None
 
 
@@ -181,12 +231,12 @@ def resolve_with_exa(query: str, max_chars: int = MAX_CHARS) -> ResolvedResult |
         return ResolvedResult(**cached)
     api_key = os.getenv("EXA_API_KEY")
     if not api_key:
-        logger.debug("Exa skipped: no API key")
+        fail("exa", ProviderErrorKind.NO_KEY, "no API key")
         return None
     from scripts.providers import _is_rate_limited, _set_rate_limit
 
     if _is_rate_limited("exa"):
-        logger.debug("Exa skipped: rate limited")
+        fail("exa", ProviderErrorKind.RATE_LIMITED, "cooldown active")
         return None
     try:
         from exa_py import Exa
@@ -196,25 +246,34 @@ def resolve_with_exa(query: str, max_chars: int = MAX_CHARS) -> ResolvedResult |
             query, use_autoprompt=True, highlights=True, num_results=EXA_RESULTS
         )
         if not res or not res.results:
-            logger.warning("Exa returned no results for query: %s", query)
+            fail(
+                "exa",
+                ProviderErrorKind.NOT_FOUND,
+                f"no results for query: {query}",
+                log_level=logging.WARNING,
+            )
             return None
         extracted = [_get_result_text(r) for r in res.results]
         content = "\n\n---\n\n".join([t for t in extracted if t])
         if not content:
-            logger.warning("Exa returned empty content for query: %s", query)
+            fail(
+                "exa",
+                ProviderErrorKind.THIN_CONTENT,
+                f"empty content for query: {query}",
+                log_level=logging.WARNING,
+            )
             return None
         result = ResolvedResult(source="exa", content=content[:max_chars], query=query)
         _save_to_cache(query, "exa", result.to_dict())
         return result
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — classified, not swallowed
         status = getattr(e, "status_code", None)
-        if status == 401:
-            logger.warning("Exa failed: 401 Unauthorized — API key may be invalid or expired")
-        elif status == 429:
-            logger.warning("Exa failed: 429 Rate limited — setting cooldown")
-            _set_rate_limit("exa")
-        elif status == 403:
-            logger.warning("Exa failed: 403 Forbidden — %s", e)
+        if isinstance(status, int):
+            failure = classify_http_status("exa", status, f"{type(e).__name__}: {e}")
         else:
-            logger.warning("Exa resolution failed: %s: %s", type(e).__name__, e)
+            failure = classify_exception("exa", e)
+        record_failure(failure)
+        if failure.kind == ProviderErrorKind.RATE_LIMITED:
+            _set_rate_limit("exa")
+        logger.warning("Exa failed (%s): %s", failure.kind.value, failure.detail)
         return None
