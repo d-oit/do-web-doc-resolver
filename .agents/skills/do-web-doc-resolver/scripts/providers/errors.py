@@ -118,25 +118,60 @@ def fail(
     record_failure(ProviderFailure(provider, kind, detail, retryable))
 
 
+_HTTP_PHRASES = {
+    401: "Unauthorized",
+    402: "Quota exceeded",
+    403: "Forbidden",
+    404: "Not Found",
+    429: "Rate limited",
+}
+
+
+def _status_detail(status: int, detail: str = "") -> str:
+    """Build a log detail that always carries the legacy ``"CODE Phrase"``.
+
+    Pre-typed-failure logs read ``"429 Rate limited"`` / ``"401 Unauthorized"``
+    / ``"403 Forbidden"`` and the test-suite plus operators grep for those
+    strings. Callers pass exception text (``"Exception: ..."``) which drops
+    the code, so prefix it here instead of touching every call site.
+    """
+    phrase = _HTTP_PHRASES.get(status, f"HTTP {status}")
+    legacy = f"{status} {phrase}"
+    if not detail:
+        return legacy
+    if legacy in detail or f"HTTP {status}" in detail:
+        return detail
+    return f"{legacy} \u2014 {detail}"
+
+
 def classify_http_status(provider: str, status: int, detail: str = "") -> ProviderFailure:
     """Map an HTTP status to a typed failure (shared across providers)."""
     if status == 429:
         return ProviderFailure(
-            provider, ProviderErrorKind.RATE_LIMITED, detail or f"HTTP {status}", True
+            provider,
+            ProviderErrorKind.RATE_LIMITED,
+            _status_detail(status, detail),
+            True,
         )
     if status in (401, 403):
-        return ProviderFailure(provider, ProviderErrorKind.AUTH, detail or f"HTTP {status}", False)
+        return ProviderFailure(
+            provider, ProviderErrorKind.AUTH, _status_detail(status, detail), False
+        )
     if status == 402:
-        return ProviderFailure(provider, ProviderErrorKind.QUOTA, detail or f"HTTP {status}", False)
+        return ProviderFailure(
+            provider, ProviderErrorKind.QUOTA, _status_detail(status, detail), False
+        )
     if status == 404:
         return ProviderFailure(
-            provider, ProviderErrorKind.NOT_FOUND, detail or f"HTTP {status}", False
+            provider, ProviderErrorKind.NOT_FOUND, _status_detail(status, detail), False
         )
     if 500 <= status <= 599:
         return ProviderFailure(
-            provider, ProviderErrorKind.TRANSIENT, detail or f"HTTP {status}", True
+            provider, ProviderErrorKind.TRANSIENT, _status_detail(status, detail), True
         )
-    return ProviderFailure(provider, ProviderErrorKind.UNKNOWN, detail or f"HTTP {status}", False)
+    return ProviderFailure(
+        provider, ProviderErrorKind.UNKNOWN, _status_detail(status, detail), False
+    )
 
 
 def classify_exception(provider: str, error: Exception) -> ProviderFailure:
