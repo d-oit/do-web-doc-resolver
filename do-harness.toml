@@ -48,6 +48,7 @@ feedback = [
   "validate-version",
   "validate-skill-mirror",
   "validate-symlink",
+  "validate-file-size",
   "validate-docs",
 ]
 verification = [
@@ -69,6 +70,7 @@ verification = [
   "validate-version",
   "validate-skill-mirror",
   "validate-symlink",
+  "validate-file-size",
   "validate-docs",
 ]
 release = [
@@ -279,6 +281,20 @@ when-changed = [".agents/skills/**", "scripts/validate_skill_symlink.py"]
 inputs = [".agents/skills/**/*.md", ".agents/skills/**/*.py", "scripts/validate_skill_symlink.py"]
 timeout = 300
 fix = "Restore the broken skill symlink or remove the dangling entry."
+
+[[sensors]]
+name = "validate-file-size"
+argv = ["python", "scripts/check_file_size.py"]
+when-changed = [
+  "scripts/**",
+  "web/app/**",
+  "web/lib/**",
+  "cli/src/**",
+  "scripts/check_file_size.py",
+]
+inputs = ["scripts/**/*.py", "web/**/*.ts", "web/**/*.tsx", "cli/src/**/*.rs"]
+timeout = 300
+fix = "Split the file below 500 lines (Plan 22 D15/D29) or remove it from grandfathered list."
 
 [[sensors]]
 name = "validate-docs"
