@@ -8,6 +8,13 @@ import os
 
 from scripts.constants import MAX_CHARS
 from scripts.models import ResolvedResult
+from scripts.providers.errors import (
+    ProviderErrorKind,
+    classify_exception,
+    classify_http_status,
+    fail,
+    record_failure,
+)
 from scripts.utils import _get_from_cache, _save_to_cache, is_safe_url
 from scripts.utils.async_http import is_safe_url as async_is_safe_url
 
@@ -19,19 +26,24 @@ async def resolve_with_mistral_browser_async(
 ) -> ResolvedResult | None:
     """Async version of Mistral browser resolver."""
     if not async_is_safe_url(url):
-        logger.warning("SSRF blocked: %s", url)
+        fail(
+            "mistral_browser",
+            ProviderErrorKind.SSRF_BLOCKED,
+            f"SSRF blocked: {url}",
+            log_level=logging.WARNING,
+        )
         return None
     cached = _get_from_cache(url, "mistral_browser")
     if cached:
         return ResolvedResult(**cached)
     api_key = os.getenv("MISTRAL_API_KEY")
     if not api_key:
-        logger.debug("Mistral browser skipped: no API key")
+        fail("mistral_browser", ProviderErrorKind.NO_KEY, "browser: no API key")
         return None
     from scripts.providers import _is_rate_limited, _set_rate_limit
 
     if _is_rate_limited("mistral"):
-        logger.debug("Mistral browser skipped: rate limited")
+        fail("mistral_browser", ProviderErrorKind.RATE_LIMITED, "browser cooldown active")
         return None
     try:
         from mistralai.client import Mistral
@@ -72,25 +84,27 @@ async def resolve_with_mistral_browser_async(
         loop = asyncio.get_event_loop()
         content = await loop.run_in_executor(get_shared_pool(), _sync_extract)
         if not content:
-            logger.warning("Mistral browser returned empty content for URL: %s", url)
+            fail(
+                "mistral_browser",
+                ProviderErrorKind.THIN_CONTENT,
+                f"browser empty content for URL: {url}",
+                log_level=logging.WARNING,
+            )
             return None
 
         resolved = ResolvedResult(source="mistral-browser", content=content[:max_chars], url=url)
         _save_to_cache(url, "mistral_browser", resolved.to_dict())
         return resolved
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — classified, not swallowed
         status = getattr(e, "status_code", None)
-        if status == 401:
-            logger.warning(
-                "Mistral browser failed: 401 Unauthorized — API key may be invalid or expired"
-            )
-        elif status == 429:
-            logger.warning("Mistral browser failed: 429 Rate limited — setting cooldown")
-            _set_rate_limit("mistral")
-        elif status == 403:
-            logger.warning("Mistral browser failed: 403 Forbidden — %s", e)
+        if isinstance(status, int):
+            failure = classify_http_status("mistral_browser", status, f"{type(e).__name__}: {e}")
         else:
-            logger.warning("Mistral browser failed: %s: %s", type(e).__name__, e)
+            failure = classify_exception("mistral_browser", e)
+        record_failure(failure)
+        if failure.kind == ProviderErrorKind.RATE_LIMITED:
+            _set_rate_limit("mistral")
+        logger.warning("Mistral browser failed (%s): %s", failure.kind.value, failure.detail)
         return None
 
 
@@ -103,12 +117,12 @@ async def resolve_with_mistral_websearch_async(
         return ResolvedResult(**cached)
     api_key = os.getenv("MISTRAL_API_KEY")
     if not api_key:
-        logger.debug("Mistral websearch skipped: no API key")
+        fail("mistral_websearch", ProviderErrorKind.NO_KEY, "websearch: no API key")
         return None
     from scripts.providers import _is_rate_limited, _set_rate_limit
 
     if _is_rate_limited("mistral"):
-        logger.debug("Mistral websearch skipped: rate limited")
+        fail("mistral_websearch", ProviderErrorKind.RATE_LIMITED, "websearch cooldown active")
         return None
     try:
         from mistralai.client import Mistral
@@ -137,44 +151,51 @@ async def resolve_with_mistral_websearch_async(
                     elif isinstance(chunk, str):
                         content += chunk
         if not content:
-            logger.warning("Mistral websearch returned empty content for query: %s", query)
+            fail(
+                "mistral_websearch",
+                ProviderErrorKind.THIN_CONTENT,
+                f"websearch empty content for query: {query}",
+                log_level=logging.WARNING,
+            )
             return None
         result = ResolvedResult(
             source="mistral-websearch", content=content[:max_chars], query=query
         )
         _save_to_cache(query, "mistral_websearch", result.to_dict())
         return result
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — classified, not swallowed
         status = getattr(e, "status_code", None)
-        if status == 401:
-            logger.warning(
-                "Mistral websearch failed: 401 Unauthorized — API key may be invalid or expired"
-            )
-        elif status == 429:
-            logger.warning("Mistral websearch failed: 429 Rate limited — setting cooldown")
-            _set_rate_limit("mistral")
-        elif status == 403:
-            logger.warning("Mistral websearch failed: 403 Forbidden — %s", e)
+        if isinstance(status, int):
+            failure = classify_http_status("mistral_websearch", status, f"{type(e).__name__}: {e}")
         else:
-            logger.warning("Mistral websearch failed: %s: %s", type(e).__name__, e)
+            failure = classify_exception("mistral_websearch", e)
+        record_failure(failure)
+        if failure.kind == ProviderErrorKind.RATE_LIMITED:
+            _set_rate_limit("mistral")
+        logger.warning("Mistral websearch failed (%s): %s", failure.kind.value, failure.detail)
         return None
 
 
 def resolve_with_mistral_browser(url: str, max_chars: int = MAX_CHARS) -> ResolvedResult | None:
     if not is_safe_url(url):
-        logger.warning("SSRF blocked: %s", url)
+        fail(
+            "mistral_browser",
+            ProviderErrorKind.SSRF_BLOCKED,
+            f"SSRF blocked: {url}",
+            log_level=logging.WARNING,
+        )
         return None
     cached = _get_from_cache(url, "mistral_browser")
     if cached:
         return ResolvedResult(**cached)
     api_key = os.getenv("MISTRAL_API_KEY")
     if not api_key:
-        logger.debug("Mistral browser skipped: no API key")
+        fail("mistral_browser", ProviderErrorKind.NO_KEY, "browser: no API key")
         return None
     from scripts.providers import _is_rate_limited, _set_rate_limit
 
     if _is_rate_limited("mistral"):
-        logger.debug("Mistral browser skipped: rate limited")
+        fail("mistral_browser", ProviderErrorKind.RATE_LIMITED, "browser cooldown active")
         return None
     try:
         from mistralai.client import Mistral
@@ -210,7 +231,12 @@ def resolve_with_mistral_browser(url: str, max_chars: int = MAX_CHARS) -> Resolv
                                 content += chunk
 
             if not content:
-                logger.warning("Mistral browser returned empty content for URL: %s", url)
+                fail(
+                    "mistral_browser",
+                    ProviderErrorKind.THIN_CONTENT,
+                    f"browser empty content for URL: {url}",
+                    log_level=logging.WARNING,
+                )
                 return None
 
             resolved = ResolvedResult(
@@ -224,19 +250,16 @@ def resolve_with_mistral_browser(url: str, max_chars: int = MAX_CHARS) -> Resolv
                 client.beta.agents.delete(agent_id=agent.id)
             except Exception as e:
                 logger.warning("Mistral browser agent cleanup failed: %s", e)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — classified, not swallowed
         status = getattr(e, "status_code", None)
-        if status == 401:
-            logger.warning(
-                "Mistral browser failed: 401 Unauthorized — API key may be invalid or expired"
-            )
-        elif status == 429:
-            logger.warning("Mistral browser failed: 429 Rate limited — setting cooldown")
-            _set_rate_limit("mistral")
-        elif status == 403:
-            logger.warning("Mistral browser failed: 403 Forbidden — %s", e)
+        if isinstance(status, int):
+            failure = classify_http_status("mistral_browser", status, f"{type(e).__name__}: {e}")
         else:
-            logger.warning("Mistral browser failed: %s: %s", type(e).__name__, e)
+            failure = classify_exception("mistral_browser", e)
+        record_failure(failure)
+        if failure.kind == ProviderErrorKind.RATE_LIMITED:
+            _set_rate_limit("mistral")
+        logger.warning("Mistral browser failed (%s): %s", failure.kind.value, failure.detail)
         return None
 
 
@@ -246,12 +269,12 @@ def resolve_with_mistral_websearch(query: str, max_chars: int = MAX_CHARS) -> Re
         return ResolvedResult(**cached)
     api_key = os.getenv("MISTRAL_API_KEY")
     if not api_key:
-        logger.debug("Mistral websearch skipped: no API key")
+        fail("mistral_websearch", ProviderErrorKind.NO_KEY, "websearch: no API key")
         return None
     from scripts.providers import _is_rate_limited, _set_rate_limit
 
     if _is_rate_limited("mistral"):
-        logger.debug("Mistral websearch skipped: rate limited")
+        fail("mistral_websearch", ProviderErrorKind.RATE_LIMITED, "websearch cooldown active")
         return None
     try:
         from mistralai.client import Mistral
@@ -275,24 +298,26 @@ def resolve_with_mistral_websearch(query: str, max_chars: int = MAX_CHARS) -> Re
                     elif isinstance(chunk, str):
                         content += chunk
         if not content:
-            logger.warning("Mistral websearch returned empty content for query: %s", query)
+            fail(
+                "mistral_websearch",
+                ProviderErrorKind.THIN_CONTENT,
+                f"websearch empty content for query: {query}",
+                log_level=logging.WARNING,
+            )
             return None
         result = ResolvedResult(
             source="mistral-websearch", content=content[:max_chars], query=query
         )
         _save_to_cache(query, "mistral_websearch", result.to_dict())
         return result
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — classified, not swallowed
         status = getattr(e, "status_code", None)
-        if status == 401:
-            logger.warning(
-                "Mistral websearch failed: 401 Unauthorized — API key may be invalid or expired"
-            )
-        elif status == 429:
-            logger.warning("Mistral websearch failed: 429 Rate limited — setting cooldown")
-            _set_rate_limit("mistral")
-        elif status == 403:
-            logger.warning("Mistral websearch failed: 403 Forbidden — %s", e)
+        if isinstance(status, int):
+            failure = classify_http_status("mistral_websearch", status, f"{type(e).__name__}: {e}")
         else:
-            logger.warning("Mistral websearch failed: %s: %s", type(e).__name__, e)
+            failure = classify_exception("mistral_websearch", e)
+        record_failure(failure)
+        if failure.kind == ProviderErrorKind.RATE_LIMITED:
+            _set_rate_limit("mistral")
+        logger.warning("Mistral websearch failed (%s): %s", failure.kind.value, failure.detail)
         return None

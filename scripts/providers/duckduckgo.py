@@ -7,6 +7,12 @@ import logging
 
 from scripts.constants import DDG_RESULTS, MAX_CHARS
 from scripts.models import ResolvedResult
+from scripts.providers.errors import (
+    ProviderErrorKind,
+    classify_exception,
+    fail,
+    record_failure,
+)
 from scripts.utils import _get_from_cache, _save_to_cache
 
 logger = logging.getLogger(__name__)
@@ -22,7 +28,7 @@ async def resolve_with_duckduckgo_async(
     from scripts.providers_impl import _is_rate_limited
 
     if _is_rate_limited("duckduckgo"):
-        logger.debug("DuckDuckGo skipped: rate limited")
+        fail("duckduckgo", ProviderErrorKind.RATE_LIMITED, "cooldown active")
         return None
     try:
         from ddgs import DDGS
@@ -36,7 +42,12 @@ async def resolve_with_duckduckgo_async(
         loop = asyncio.get_event_loop()
         results = await loop.run_in_executor(get_shared_pool(), _sync_search)
         if not results:
-            logger.warning("DuckDuckGo returned no results for query: %s", query)
+            fail(
+                "duckduckgo",
+                ProviderErrorKind.NOT_FOUND,
+                f"no results for query: {query}",
+                log_level=logging.WARNING,
+            )
             return None
         content = "\n\n---\n\n".join(
             [f"## {r.get('title', '')}\n\n{r.get('body', '')}" for r in results]
@@ -44,8 +55,10 @@ async def resolve_with_duckduckgo_async(
         result = ResolvedResult(source="duckduckgo", content=content[:max_chars], query=query)
         _save_to_cache(query, "duckduckgo", result.to_dict())
         return result
-    except Exception as e:
-        logger.warning("DuckDuckGo resolution failed: %s: %s", type(e).__name__, e)
+    except Exception as e:  # noqa: BLE001 — classified, not swallowed
+        failure = classify_exception("duckduckgo", e)
+        record_failure(failure)
+        logger.warning("DuckDuckGo failed (%s): %s", failure.kind.value, failure.detail)
         return None
 
 
@@ -56,7 +69,7 @@ def resolve_with_duckduckgo(query: str, max_chars: int = MAX_CHARS) -> ResolvedR
     from scripts.providers_impl import _is_rate_limited
 
     if _is_rate_limited("duckduckgo"):
-        logger.debug("DuckDuckGo skipped: rate limited")
+        fail("duckduckgo", ProviderErrorKind.RATE_LIMITED, "cooldown active")
         return None
     try:
         from ddgs import DDGS
@@ -64,7 +77,12 @@ def resolve_with_duckduckgo(query: str, max_chars: int = MAX_CHARS) -> ResolvedR
         with DDGS() as ddgs:
             results = list(ddgs.text(query, max_results=DDG_RESULTS))
         if not results:
-            logger.warning("DuckDuckGo returned no results for query: %s", query)
+            fail(
+                "duckduckgo",
+                ProviderErrorKind.NOT_FOUND,
+                f"no results for query: {query}",
+                log_level=logging.WARNING,
+            )
             return None
         content = "\n\n---\n\n".join(
             [f"## {r.get('title', '')}\n\n{r.get('body', '')}" for r in results]
@@ -72,6 +90,8 @@ def resolve_with_duckduckgo(query: str, max_chars: int = MAX_CHARS) -> ResolvedR
         result = ResolvedResult(source="duckduckgo", content=content[:max_chars], query=query)
         _save_to_cache(query, "duckduckgo", result.to_dict())
         return result
-    except Exception as e:
-        logger.warning("DuckDuckGo resolution failed: %s: %s", type(e).__name__, e)
+    except Exception as e:  # noqa: BLE001 — classified, not swallowed
+        failure = classify_exception("duckduckgo", e)
+        record_failure(failure)
+        logger.warning("DuckDuckGo failed (%s): %s", failure.kind.value, failure.detail)
         return None
