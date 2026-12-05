@@ -73,7 +73,7 @@ next provider. Paid tiers only activate when the matching API key is present.
 An additional **local JS-rendering provider** (`scrim`, opt-in via
 `DO_WDR_SCRIM_ENABLED=1`) is registered but excluded from the default cascade
 pending a committed benchmark. It runs the pinned
-[scrim](https://github.com/strelov1/scrim) build inside the disposable,
+[scrim fork](https://github.com/d-oit/scrim) build inside the disposable,
 fail-closed egress sandbox in [`scripts/sandbox/`](scripts/sandbox/README.md) —
 never on the host. See `agents-docs/SCRIM_EVALUATION.md` for the boundary and
 its proof.

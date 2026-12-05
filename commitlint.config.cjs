@@ -10,7 +10,7 @@ module.exports = {
     'scope-enum': [
       2,
       'always',
-      ['resolver', 'cli', 'web', 'ci', 'docs', 'deps', 'security', 'release', 'agents', 'test', 'ux'],
+      ['resolver', 'cli', 'web', 'ci', 'docs', 'deps', 'security', 'release', 'agents', 'test', 'ux', 'scrim', 'sandbox', 'commitlint'],
     ],
     'body-max-length': [0],
     'body-max-line-length': [2, 'always', 100],
