@@ -3,13 +3,13 @@
 import { useEffect, type RefObject } from "react";
 import { getTopDomains } from "@/lib/records";
 
-// biome-ignore lint/correctness/useQwikValidLexicalScope: React/Next.js hook, not Qwik. This rule (Biome Qwik domain, port of eslint-plugin-qwik valid-lexical-scope) only applies inside Qwik $-scopes (component$, useTask$); standard React useEffect capture is serializable-safe here and the repo has no Qwik code.
 export function useKeyboardShortcuts(
   inputRef: RefObject<HTMLInputElement | null>,
   showShortcuts: boolean,
   setShowShortcuts: (v: boolean | ((prev: boolean) => boolean)) => void,
   setQuery: (v: string) => void,
 ) {
+  // biome-ignore lint/correctness/useQwikValidLexicalScope: React/Next.js hook, not Qwik. This rule (Biome Qwik domain, port of eslint-plugin-qwik valid-lexical-scope) only applies inside Qwik $-scopes (component$, useTask$); standard React useEffect capture is serializable-safe here and the repo has no Qwik code.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "k") {
