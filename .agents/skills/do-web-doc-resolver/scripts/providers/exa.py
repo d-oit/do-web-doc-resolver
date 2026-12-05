@@ -62,13 +62,13 @@ async def resolve_with_exa_mcp_async(
             timeout=25,
         )
         if response.status_code != 200:
-            record_failure(
-                classify_http_status(
-                    "exa_mcp",
-                    response.status_code,
-                    f"HTTP {response.status_code} for query: {query}",
-                )
+            failure = classify_http_status(
+                "exa_mcp",
+                response.status_code,
+                f"HTTP {response.status_code} for query: {query}",
             )
+            record_failure(failure)
+            logger.warning("Exa MCP failed (%s): %s", failure.kind.value, failure.detail)
             return None
         for line in response.text.split("\n"):
             if line.startswith("data: "):
@@ -95,9 +95,13 @@ async def resolve_with_exa_mcp_async(
             log_level=logging.WARNING,
         )
     except json.JSONDecodeError as e:
-        record_failure(classify_exception("exa_mcp", e))
+        failure = classify_exception("exa_mcp", e)
+        record_failure(failure)
+        logger.warning("Exa MCP failed (%s): %s", failure.kind.value, failure.detail)
     except httpx.RequestError as e:
-        record_failure(classify_exception("exa_mcp", e))
+        failure = classify_exception("exa_mcp", e)
+        record_failure(failure)
+        logger.warning("Exa MCP failed (%s): %s", failure.kind.value, failure.detail)
     return None
 
 
@@ -186,13 +190,13 @@ def resolve_with_exa_mcp(query: str, max_chars: int = MAX_CHARS) -> ResolvedResu
             timeout=25,
         )
         if response.status_code != 200:
-            record_failure(
-                classify_http_status(
-                    "exa_mcp",
-                    response.status_code,
-                    f"HTTP {response.status_code} for query: {query}",
-                )
+            failure = classify_http_status(
+                "exa_mcp",
+                response.status_code,
+                f"HTTP {response.status_code} for query: {query}",
             )
+            record_failure(failure)
+            logger.warning("Exa MCP failed (%s): %s", failure.kind.value, failure.detail)
             return None
         for line in response.text.split("\n"):
             if line.startswith("data: "):
@@ -219,9 +223,13 @@ def resolve_with_exa_mcp(query: str, max_chars: int = MAX_CHARS) -> ResolvedResu
             log_level=logging.WARNING,
         )
     except json.JSONDecodeError as e:
-        record_failure(classify_exception("exa_mcp", e))
+        failure = classify_exception("exa_mcp", e)
+        record_failure(failure)
+        logger.warning("Exa MCP failed (%s): %s", failure.kind.value, failure.detail)
     except httpx.RequestError as e:
-        record_failure(classify_exception("exa_mcp", e))
+        failure = classify_exception("exa_mcp", e)
+        record_failure(failure)
+        logger.warning("Exa MCP failed (%s): %s", failure.kind.value, failure.detail)
     return None
 
 
