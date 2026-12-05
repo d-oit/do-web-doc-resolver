@@ -68,6 +68,16 @@ class ProviderFailure:
         }[self.kind]
 
 
+class RetryableProviderError(Exception):
+    """Signal a classified provider failure that is safe to retry."""
+
+    def __init__(self, failure: ProviderFailure) -> None:
+        if not failure.retryable:
+            raise ValueError("RetryableProviderError requires a retryable failure")
+        self.failure = failure
+        super().__init__(failure.detail or f"{failure.provider} failed ({failure.kind.value})")
+
+
 _lock = threading.Lock()
 _last_failures: dict[str, ProviderFailure] = {}
 
@@ -150,43 +160,57 @@ def classify_exception(provider: str, error: Exception) -> ProviderFailure:
 
 
 def retry_transient(provider: str, func, *, log_level: int = logging.DEBUG):
-    """Run idempotent ``func`` with bounded retries on transient failures.
+    """Run an idempotent operation with bounded retries and exponential backoff.
 
-    Retries only when the failure is marked retryable; auth/no-key/SSRF
-    return immediately. Delay is exponential backoff from
-    ``DEFAULT_RETRY_DELAY_SECONDS``.
+    Providers may raise a typed retry signal for retryable HTTP statuses, or
+    raise a transport exception that can be classified here. Non-retryable
+    failures are retained for the cascade and returned immediately.
     """
     from scripts.constants import DEFAULT_MAX_RETRIES, DEFAULT_RETRY_DELAY_SECONDS
 
+    # A previous invocation must not leak its failure into this attempt.
+    pop_failure(provider)
     last: ProviderFailure | None = None
     for attempt in range(1, DEFAULT_MAX_RETRIES + 1):
         try:
-            return func()
+            result = func()
+        except RetryableProviderError as e:
+            failure = e.failure
         except Exception as e:  # noqa: BLE001 — classified, not swallowed
             failure = classify_exception(provider, e)
-            last = failure
+        else:
+            if result is not None:
+                pop_failure(provider)
+                return result
+            # Non-retryable provider states are recorded by the provider itself.
+            return None
+
+        last = failure
+        if not failure.retryable or attempt == DEFAULT_MAX_RETRIES:
             record_failure(failure)
-            if not failure.retryable or attempt == DEFAULT_MAX_RETRIES:
-                logger.log(
-                    log_level,
-                    "%s attempt %d/%d failed (%s): %s",
-                    provider,
-                    attempt,
-                    DEFAULT_MAX_RETRIES,
-                    failure.kind.value,
-                    failure.detail,
-                )
-                return None
-            delay = DEFAULT_RETRY_DELAY_SECONDS * (2 ** (attempt - 1))
             logger.log(
                 log_level,
-                "%s transient failure, retry %d/%d in %.1fs",
+                "%s attempt %d/%d failed (%s): %s",
                 provider,
                 attempt,
                 DEFAULT_MAX_RETRIES,
-                delay,
+                failure.kind.value,
+                failure.detail,
             )
-            time.sleep(delay)
+            return None
+
+        delay = DEFAULT_RETRY_DELAY_SECONDS * (2 ** (attempt - 1))
+        logger.log(
+            log_level,
+            "%s %s failure, retry %d/%d in %.1fs",
+            provider,
+            failure.kind.value,
+            attempt,
+            DEFAULT_MAX_RETRIES,
+            delay,
+        )
+        time.sleep(delay)
+
     if last is not None:
         record_failure(last)
     return None

@@ -4,6 +4,7 @@ import httpx
 
 from scripts.providers.errors import (
     ProviderErrorKind,
+    RetryableProviderError,
     classify_exception,
     classify_http_status,
     clear_failures,
@@ -43,7 +44,8 @@ def test_record_and_pop_failure():
     assert pop_failure("serper") is None
 
 
-def test_retry_transient_retries_then_succeeds():
+def test_retry_transient_retries_then_succeeds(monkeypatch):
+    monkeypatch.setattr("scripts.providers.errors.time.sleep", lambda _: None)
     calls = {"n": 0}
 
     def _flaky():
@@ -77,3 +79,33 @@ def test_retry_transient_does_not_retry_auth():
     assert retry_transient("jina", _auth2) is None
     assert calls["n"] == 1
     assert pop_failure("jina").kind == ProviderErrorKind.AUTH
+
+
+
+def test_retry_transient_retries_typed_http_failures(monkeypatch):
+    monkeypatch.setattr("scripts.providers.errors.time.sleep", lambda _: None)
+    calls = {"n": 0}
+
+    def _flaky_status():
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise RetryableProviderError(classify_http_status("jina", 503))
+        return "ok"
+
+    assert retry_transient("jina", _flaky_status) == "ok"
+    assert calls["n"] == 3
+    assert peek_failure("jina") is None
+
+
+def test_retry_transient_preserves_final_http_failure(monkeypatch):
+    monkeypatch.setattr("scripts.providers.errors.time.sleep", lambda _: None)
+    calls = {"n": 0}
+
+    def _always_unavailable():
+        calls["n"] += 1
+        raise RetryableProviderError(classify_http_status("jina", 503))
+
+    assert retry_transient("jina", _always_unavailable) is None
+    assert calls["n"] == 3
+    failure = pop_failure("jina")
+    assert failure.kind == ProviderErrorKind.TRANSIENT

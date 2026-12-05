@@ -55,7 +55,8 @@
     "micromatch": "npm:picomatch@^2.3.1",
     "glob": "^10.4.6",
     "axios": "^1.19.1",
-    "minimatch": "11.0.4",
+    "cross-spawn": "7.1.2",
+    "minimatch": "11.0.10",
     "js-yaml": "4.3.2",
     "nanoid": "3.3.18",
     "postcss": "8.5.33"

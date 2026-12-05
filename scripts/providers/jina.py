@@ -8,9 +8,11 @@ from scripts.constants import DEFAULT_TIMEOUT, MAX_CHARS, MIN_CHARS
 from scripts.models import ResolvedResult
 from scripts.providers.errors import (
     ProviderErrorKind,
+    RetryableProviderError,
     classify_exception,
     classify_http_status,
     fail,
+    peek_failure,
     record_failure,
     retry_transient,
 )
@@ -77,7 +79,7 @@ async def resolve_with_jina_async(url: str, max_chars: int = MAX_CHARS) -> Resol
 
 
 def _jina_sync_get(url: str, max_chars: int = MAX_CHARS) -> ResolvedResult | None:
-    from scripts.providers import _is_rate_limited, _set_rate_limit
+    from scripts.providers import _is_rate_limited
 
     if _is_rate_limited("jina"):
         fail("jina", ProviderErrorKind.RATE_LIMITED, "cooldown active")
@@ -92,11 +94,10 @@ def _jina_sync_get(url: str, max_chars: int = MAX_CHARS) -> ResolvedResult | Non
         failure = classify_http_status(
             "jina", response.status_code, f"HTTP {response.status_code} for {url}"
         )
+        if failure.retryable:
+            raise RetryableProviderError(failure)
         record_failure(failure)
-        if failure.kind == ProviderErrorKind.RATE_LIMITED:
-            logger.warning("Jina rate limited — setting cooldown")
-            _set_rate_limit("jina")
-        elif failure.kind == ProviderErrorKind.AUTH:
+        if failure.kind == ProviderErrorKind.AUTH:
             logger.warning("Jina auth error: HTTP %s for %s", response.status_code, url)
         else:
             logger.warning("Jina HTTP %s for %s", response.status_code, url)
@@ -134,5 +135,11 @@ def resolve_with_jina(url: str, max_chars: int = MAX_CHARS) -> ResolvedResult | 
         "jina", lambda: _jina_sync_get(url, max_chars), log_level=_logging.WARNING
     )
     if result is None:
+        failure = peek_failure("jina")
+        if failure is not None and failure.kind == ProviderErrorKind.RATE_LIMITED:
+            from scripts.providers import _set_rate_limit
+
+            logger.warning("Jina rate limited after bounded retries — setting cooldown")
+            _set_rate_limit("jina")
         logger.debug("Jina sync resolve returned no result for %s", url)
     return result  # type: ignore[no-any-return]
