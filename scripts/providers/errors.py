@@ -186,8 +186,10 @@ def retry_transient(provider: str, func, *, log_level: int = logging.DEBUG):
             return None
 
         last = failure
+        # Keep the latest diagnostic available to the cascade even when a
+        # later attempt returns None without recording a replacement failure.
+        record_failure(failure)
         if not failure.retryable or attempt == DEFAULT_MAX_RETRIES:
-            record_failure(failure)
             logger.log(
                 log_level,
                 "%s attempt %d/%d failed (%s): %s",

@@ -109,3 +109,20 @@ def test_retry_transient_preserves_final_http_failure(monkeypatch):
     assert calls["n"] == 3
     failure = pop_failure("jina")
     assert failure.kind == ProviderErrorKind.TRANSIENT
+
+
+
+def test_retry_transient_keeps_last_failure_when_next_attempt_returns_none(monkeypatch):
+    monkeypatch.setattr("scripts.providers.errors.time.sleep", lambda _: None)
+    calls = {"n": 0}
+
+    def _flaky_then_empty():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RetryableProviderError(classify_http_status("jina", 503))
+        return None
+
+    assert retry_transient("jina", _flaky_then_empty) is None
+    assert calls["n"] == 2
+    failure = pop_failure("jina")
+    assert failure.kind == ProviderErrorKind.TRANSIENT
