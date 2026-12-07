@@ -2,11 +2,13 @@
 
 ## Rust dependency warnings requiring upstream changes
 
-- **Reviewed**: 2026-11-03; `cargo audit` and `cargo deny` exit successfully.
+- **Reviewed**: 2026-12-07; `cargo audit` and `cargo deny` exit successfully.
 - **Unmaintained serialization**:
   [RUSTSEC-2025-0141](https://rustsec.org/advisories/RUSTSEC-2025-0141)
-  has no patched bincode release. Both `chaotic_semantic_memory` and `libsql` depend
-  on bincode 1.3.3; even cache library 0.3.8 still requires it.
+  was withdrawn from the RustSec advisory DB, so the `deny.toml` ignore was
+  removed (#760). bincode 1.3.3 itself is still in the tree via
+  `chaotic_semantic_memory` and `libsql`, with no patched release available;
+  kept as a watching item.
 - **Chrono unmaintained**: [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543)
   flags `chrono 0.4.45` as unmaintained. The CLI uses it only for timestamp
   formatting on routing-memory entries; no maintained in-range replacement
