@@ -35,7 +35,6 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 ROOT = Path(__file__).resolve().parent.parent
-WORK = ROOT
 MIN_RELEASE_COMMITS = 3
 RE_VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 RE_BREAKING = re.compile(r"^[a-z]+\([^)]*\)!:", re.IGNORECASE)
@@ -49,14 +48,16 @@ RE_BREAKING_FOOTER = re.compile(r"(?m)^BREAKING[ -]CHANGE\s*:")
 
 
 def die(msg: str) -> NoReturn:
+    """Print an error and exit nonzero (never returns)."""
     print(f"release_derive: {msg}", file=sys.stderr)
     sys.exit(1)
 
 
-def git(*args: str) -> str:
+def git(root: Path, *args: str) -> str:
+    """Run git in root and return stdout; fail closed on any git error."""
     try:
         return subprocess.run(
-            ["git", "-C", str(WORK), *args],
+            ["git", "-C", str(root), *args],
             capture_output=True,
             text=True,
             check=True,
@@ -66,14 +67,15 @@ def git(*args: str) -> str:
 
 
 def require_version(value: str, origin: str) -> str:
+    """Validate a MAJOR.MINOR.PATCH version, failing closed on anything else."""
     if not RE_VERSION.match(value or ""):
         die(f"'{value}' is not a MAJOR.MINOR.PATCH version (from {origin})")
     return value
 
 
-def latest_tag(ref: str) -> str:
+def latest_tag(root: Path, ref: str) -> str:
     """Highest vMAJOR.MINOR.PATCH tag reachable from ref, or ''."""
-    out = git("tag", "--merged", ref, "-l", "v[0-9]*.[0-9]*.[0-9]*")
+    out = git(root, "tag", "--merged", ref, "-l", "v[0-9]*.[0-9]*.[0-9]*")
     best = None
     for line in out.splitlines():
         m = RE_VERSION.match(line.strip().lstrip("v"))
@@ -85,10 +87,11 @@ def latest_tag(ref: str) -> str:
     return best[1] if best else ""
 
 
-def manifest_version() -> str:
+def manifest_version(root: Path) -> str:
+    """Read the release version from pyproject.toml in root."""
     m = re.search(
         r'^version\s*=\s*"([^"]+)"',
-        (WORK / "pyproject.toml").read_text(),
+        (root / "pyproject.toml").read_text(),
         re.MULTILINE,
     )
     if not m:
@@ -96,38 +99,52 @@ def manifest_version() -> str:
     return require_version(m.group(1), "pyproject.toml")
 
 
-def classify(ref: str, basis: str) -> tuple[int, int, int, int, int]:
-    """Return (breaking, feature, fix, release_worthy, total) for basis..ref."""
+def classify_record(record: str) -> str | None:
+    """Classify one git log record: breaking, feat, fix, or None."""
+    parts = record.split("\x1f")
+    subject = parts[1] if len(parts) > 1 else ""
+    body = parts[2] if len(parts) > 2 else ""
+    lowered = subject.lower()
+    if (
+        RE_BREAKING.match(lowered)
+        or RE_BREAKING_BARE.match(lowered)
+        or RE_BREAKING_FOOTER.search(body)
+    ):
+        return "breaking"
+    if RE_FEAT.match(lowered):
+        return "feat"
+    if RE_FIX.match(lowered):
+        return "fix"
+    return None
+
+
+def classify(root: Path, ref: str, basis: str) -> tuple[int, int, int, int, int]:
+    """Classify non-merge commits in basis..ref.
+
+    Return (breaking, feature, fix, release_worthy, total).
+    """
     rng = f"{basis}..{ref}" if basis else ref
-    out = git("log", "--no-merges", "--format=%H%x1f%s%x1f%b%x1e", rng or "HEAD")
+    out = git(root, "log", "--no-merges", "--format=%H%x1f%s%x1f%b%x1e", rng or "HEAD")
     breaking = feature = fix = worthy = total = 0
     for record in out.split("\x1e"):
-        record = record.strip()
-        if not record:
+        if not record.strip():
             continue
-        parts = record.split("\x1f")
-        subject = parts[1] if len(parts) > 1 else ""
-        body = parts[2] if len(parts) > 2 else ""
         total += 1
-        lowered = subject.lower()
-        is_breaking = bool(
-            RE_BREAKING.match(lowered)
-            or RE_BREAKING_BARE.match(lowered)
-            or RE_BREAKING_FOOTER.search(body)
-        )
-        if is_breaking:
+        kind = classify_record(record)
+        if kind is None:
+            continue
+        worthy += 1
+        if kind == "breaking":
             breaking += 1
-            worthy += 1
-        elif RE_FEAT.match(lowered):
+        elif kind == "feat":
             feature += 1
-            worthy += 1
-        elif RE_FIX.match(lowered):
+        else:
             fix += 1
-            worthy += 1
     return breaking, feature, fix, worthy, total
 
 
 def bump_version(base: str, bump: str) -> str:
+    """Apply a major/minor/patch bump to a version string."""
     major, minor, patch = (int(x) for x in base.split("."))
     if bump == "major":
         return f"{major + 1}.0.0"
@@ -137,52 +154,35 @@ def bump_version(base: str, bump: str) -> str:
 
 
 def ver_tuple(ver: str) -> tuple[int, ...]:
+    """Version string as a comparable int tuple."""
     return tuple(int(x) for x in ver.split("."))
 
 
-def tag_exists(tag: str) -> bool:
-    return bool(git("tag", "-l", tag).strip())
+def tag_exists(root: Path, tag: str) -> bool:
+    """Whether any tag with this name exists (reachable or not)."""
+    return bool(git(root, "tag", "-l", tag).strip())
 
 
-def derive(ref: str, published: list[str] | None) -> dict[str, Any]:
-    basis = latest_tag(ref)
-    current = manifest_version()
+def derive(root: Path, ref: str, published: list[str] | None) -> dict[str, Any]:
+    """Derive the release state for ref: bump/pending/pending-release/none."""
+    basis = latest_tag(root, ref)
+    current = manifest_version(root)
     if basis:
         basis_ver = basis.lstrip("v")
         # Pending only when the manifest version was never tagged anywhere:
         # the manual `release.sh` flow tags a local commit while the merged
         # PR carries the same version (e.g. v0.3.10), leaving the tag
         # unreachable from main. A version tagged anywhere was cut; move on.
-        if ver_tuple(current) > ver_tuple(basis_ver) and not tag_exists(f"v{current}"):
-            return {
-                "bump": "pending",
-                "next": "",
-                "current": current,
-                "basis": basis,
-                "commits": 0,
-                "release_worthy": 0,
-                "breaking": 0,
-                "feature": 0,
-                "fix": 0,
-            }
+        if ver_tuple(current) > ver_tuple(basis_ver) and not tag_exists(root, f"v{current}"):
+            return _idle("pending", current, basis)
         if published is not None and basis not in published:
-            return {
-                "bump": "pending-release",
-                "next": "",
-                "current": current,
-                "basis": basis,
-                "commits": 0,
-                "release_worthy": 0,
-                "breaking": 0,
-                "feature": 0,
-                "fix": 0,
-            }
+            return _idle("pending-release", current, basis)
         # The next version always moves forward from what is on main, which
         # may be ahead of the reachable basis after a manual release.
         base = basis_ver if ver_tuple(basis_ver) >= ver_tuple(current) else current
     else:
         base = current
-    breaking, feature, fix, worthy, total = classify(ref, basis)
+    breaking, feature, fix, worthy, total = classify(root, ref, basis)
     if breaking:
         bump = "major"
     elif feature:
@@ -204,11 +204,27 @@ def derive(ref: str, published: list[str] | None) -> dict[str, Any]:
     }
 
 
+def _idle(bump: str, current: str, basis: str) -> dict[str, Any]:
+    """Idle derivation report (pending / pending-release carry no version)."""
+    return {
+        "bump": bump,
+        "next": "",
+        "current": current,
+        "basis": basis,
+        "commits": 0,
+        "release_worthy": 0,
+        "breaking": 0,
+        "feature": 0,
+        "fix": 0,
+    }
+
+
 def cmd_next(args: argparse.Namespace) -> None:
+    """Print the derivation for --ref as JSON or key=value lines."""
     published = None
     if args.published is not None:
         published = [t for t in args.published.split(",") if t]
-    report = derive(args.ref, published)
+    report = derive(Path(args.root), args.ref, published)
     if args.format == "json":
         print(json.dumps(report))
     else:
@@ -227,6 +243,7 @@ def cmd_next(args: argparse.Namespace) -> None:
 
 
 def cmd_eligible(args: argparse.Namespace) -> None:
+    """Print whether a release-worthy count meets the batch threshold."""
     if not re.match(r"^[0-9]+$", args.count):
         die("eligible commit count must be numeric")
     if args.bump not in ("major", "minor", "patch"):
@@ -237,14 +254,20 @@ def cmd_eligible(args: argparse.Namespace) -> None:
 
 
 def cmd_prepare(args: argparse.Namespace) -> None:
+    """Apply a version to the tree: manifests plus changelog section."""
+    root = Path(args.root)
     version = require_version(args.version, "command line")
-    basis = latest_tag(args.ref)
-    res = subprocess.run(
-        [sys.executable, str(ROOT / "scripts/sync_versions.py"), "--set", version],
-        cwd=str(WORK),
-    )
-    if res.returncode != 0:
-        die("sync_versions.py --set failed")
+    basis = latest_tag(root, args.ref)
+    try:
+        subprocess.run(
+            [sys.executable, str(ROOT / "scripts/sync_versions.py"), "--set", version],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except subprocess.CalledProcessError as e:
+        die(f"sync_versions.py --set failed: {e.stderr.strip()}")
     cmd = [
         sys.executable,
         str(ROOT / "scripts/generate_changelog.py"),
@@ -253,17 +276,19 @@ def cmd_prepare(args: argparse.Namespace) -> None:
     ]
     if basis:
         cmd += ["--from-tag", basis]
-    proc = subprocess.run(cmd, capture_output=True, text=True, cwd=str(WORK))
-    if proc.returncode != 0:
-        die(f"generate_changelog.py failed: {proc.stderr.strip()}")
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, cwd=str(root), check=True)
+    except subprocess.CalledProcessError as e:
+        die(f"generate_changelog.py failed: {e.stderr.strip()}")
     section = proc.stdout.strip() + "\n"
-    changelog = WORK / "CHANGELOG.md"
+    changelog = root / "CHANGELOG.md"
     old = changelog.read_text() if changelog.exists() else ""
     changelog.write_text(section + ("\n" + old if old else ""))
     print(f"prepared v{version} (basis {basis or 'none'})")
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Parse arguments and dispatch to next / eligible / prepare."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=str(ROOT), help="repository to operate on")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -283,8 +308,6 @@ def main(argv: list[str] | None = None) -> None:
     p_prep.add_argument("version")
     p_prep.add_argument("--ref", default="HEAD")
     args = parser.parse_args(argv)
-    global WORK
-    WORK = Path(args.root)
     if args.command == "next":
         cmd_next(args)
     elif args.command == "eligible":
