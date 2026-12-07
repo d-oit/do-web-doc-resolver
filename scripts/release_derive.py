@@ -28,11 +28,24 @@ publishing stay in the workflow / `release.sh`, exactly as before.
 
 import argparse
 import json
+import os
 import re
-import subprocess
+import shutil
+import subprocess  # nosec B404 -- argv-only git calls below, never with shell=True
 import sys
 from pathlib import Path
 from typing import Any, NoReturn
+
+# Sibling tools live beside this script (script mode) and in the `scripts`
+# package (repo tooling): the script directory covers the former, the
+# invocation directory the latter, mirroring scripts/monitor_providers.py.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, os.path.abspath(os.curdir))
+
+from scripts.generate_changelog import (  # noqa: E402 -- path setup above
+    generate_changelog as render_changelog,
+)
+from scripts.sync_versions import fix_versions  # noqa: E402 -- path setup above
 
 ROOT = Path(__file__).resolve().parent.parent
 MIN_RELEASE_COMMITS = 3
@@ -55,9 +68,13 @@ def die(msg: str) -> NoReturn:
 
 def git(root: Path, *args: str) -> str:
     """Run git in root and return stdout; fail closed on any git error."""
+    git_bin = shutil.which("git")
+    if git_bin is None:
+        die("git not found on PATH")
     try:
-        return subprocess.run(
-            ["git", "-C", str(root), *args],
+        # Fixed git argv, no shell; refs validated before use.
+        return subprocess.run(  # nosec B603  # nosemgrep
+            [git_bin, "-C", str(root), *args],
             capture_output=True,
             text=True,
             check=True,
@@ -256,38 +273,22 @@ def cmd_eligible(args: argparse.Namespace) -> None:
 def cmd_prepare(args: argparse.Namespace) -> None:
     """Apply a version to the tree: manifests plus changelog section."""
     root = Path(args.root)
-    # sync_versions.py resolves manifests from its own location, not from
-    # --root: preparing anywhere else would silently rewrite the wrong tree.
+    # The helpers below resolve state from their own location (sync_versions)
+    # or the invocation directory (generate_changelog): preparing anywhere
+    # else would silently rewrite the wrong tree.
     if root.resolve() != ROOT:
         die(f"prepare runs in the repository checkout ({ROOT}), not {root}")
+    # generate_changelog shells out to git in the invocation directory.
+    os.chdir(root)
     version = require_version(args.version, "command line")
     basis = latest_tag(root, args.ref)
-    try:
-        subprocess.run(
-            [sys.executable, str(ROOT / "scripts/sync_versions.py"), "--set", version],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-    except subprocess.CalledProcessError as e:
-        die(f"sync_versions.py --set failed: {e.stderr.strip()}")
-    cmd = [
-        sys.executable,
-        str(ROOT / "scripts/generate_changelog.py"),
-        "--version",
-        version,
-    ]
-    if basis:
-        cmd += ["--from-tag", basis]
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, cwd=str(root), check=True)
-    except subprocess.CalledProcessError as e:
-        die(f"generate_changelog.py failed: {e.stderr.strip()}")
-    section = proc.stdout.strip() + "\n"
-    changelog = root / "CHANGELOG.md"
-    old = changelog.read_text() if changelog.exists() else ""
-    changelog.write_text(section + ("\n" + old if old else ""))
+    if not fix_versions(version):
+        die("sync_versions fix_versions failed")
+    section = render_changelog(basis if basis else None, version)
+    if section.strip():
+        changelog = root / "CHANGELOG.md"
+        old = changelog.read_text() if changelog.exists() else ""
+        changelog.write_text(section + ("\n" + old if old else ""))
     print(f"prepared v{version} (basis {basis or 'none'})")
 
 
