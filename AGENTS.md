@@ -34,7 +34,7 @@ readonly QUALITY_MIN_CHARS=500
 ├── tests/                 # Python test suite
 ├── docs/                  # Project documentation
 ├── agents-docs/           # Agent-specific reference
-├── .agents/skills/        # Canonical skill definitions
+├── .agents/skills/do-harness/ # Canonical skill definitions (see Skills table)
 ├── assets/                # Visual assets
 └── config.toml            # Optional configuration
 ```
