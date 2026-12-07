@@ -114,12 +114,10 @@ mod semantic_cache_tests {
         // Store multiple different queries
         let queries = ["rust async", "python async", "go async"];
         for (i, query) in queries.iter().enumerate() {
-            let results = create_test_result(
-                &format!("provider_{}", i),
-                &format!("Content for {}", query),
-            );
+            let results =
+                create_test_result(&format!("provider_{i}"), &format!("Content for {query}"));
             cache
-                .store(query, &results, &format!("provider_{}", i))
+                .store(query, &results, &format!("provider_{i}"))
                 .await
                 .expect("Failed to store");
         }
@@ -127,8 +125,8 @@ mod semantic_cache_tests {
         // Each query should hit separately
         for (i, query) in queries.iter().enumerate() {
             let loaded = cache.query(query).await.expect("Failed to query");
-            assert!(loaded.is_some(), "Expected cache hit for query: {}", query);
-            assert_eq!(loaded.unwrap()[0].source, format!("provider_{}", i));
+            assert!(loaded.is_some(), "Expected cache hit for query: {query}");
+            assert_eq!(loaded.unwrap()[0].source, format!("provider_{i}"));
         }
     }
 
@@ -157,7 +155,7 @@ mod semantic_cache_tests {
         // Store with provider prefix
         let query = "rust async";
         let provider = "exa_mcp";
-        let key = format!("{}:{}", provider, query);
+        let key = format!("{provider}:{query}");
         let results = create_test_result(provider, "Exa MCP result");
         cache
             .store(&key, &results, provider)

@@ -48,7 +48,7 @@ impl<'a> JsonOutput<'a> {
     /// Print to stdout
     pub fn print(&self) {
         if let Ok(json) = serde_json::to_string_pretty(self) {
-            println!("{}", json);
+            println!("{json}");
         }
     }
 }
@@ -60,7 +60,7 @@ impl TextOutput {
     /// Print resolved result to stdout
     pub fn print_result(result: &ResolvedResult) {
         if let Some(content) = &result.content {
-            println!("{}", content);
+            println!("{content}");
         } else {
             eprintln!("No content returned");
         }
@@ -68,17 +68,17 @@ impl TextOutput {
 
     /// Print error to stderr
     pub fn print_error(error: &str) {
-        eprintln!("Error: {}", error);
+        eprintln!("Error: {error}");
     }
 
     /// Print info message to stderr
     pub fn print_info(msg: &str) {
-        eprintln!("Info: {}", msg);
+        eprintln!("Info: {msg}");
     }
 
     /// Print success message to stdout
     pub fn print_success(msg: &str) {
-        println!("{}", msg);
+        println!("{msg}");
     }
 }
 
@@ -131,7 +131,7 @@ impl ConfigOutput {
             config.semantic_cache.threshold
         );
         if let Some(q) = config.routing.min_free_quality_to_skip_paid {
-            println!("  routing.min_free_quality_to_skip_paid: {}", q);
+            println!("  routing.min_free_quality_to_skip_paid: {q}");
         }
         println!(
             "  routing.prewarm.enabled: {}",
@@ -146,7 +146,7 @@ impl ConfigOutput {
             config.routing.prewarm.max_concurrency
         );
         let ttl = &config.cache.ttl;
-        println!("  cache.ttl: {:#?}", ttl);
+        println!("  cache.ttl: {ttl:#?}");
         let mut providers: Vec<_> = config.providers.iter().collect();
         providers.sort_by(|a, b| a.0.cmp(b.0));
         for (name, provider) in providers {

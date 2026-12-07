@@ -110,9 +110,7 @@ fn test_score_quality_factor() {
     // Same latency/success but different quality: high_quality should score higher
     assert!(
         high > low,
-        "high_quality ({}) should beat low_quality ({})",
-        high,
-        low
+        "high_quality ({high}) should beat low_quality ({low})"
     );
 }
 
@@ -133,9 +131,7 @@ fn test_volume_builds_confidence() {
     // Consistent provider with higher quality should beat the single mediocre record
     assert!(
         consistent > one_shot,
-        "consistent ({}) should beat one_shot ({})",
-        consistent,
-        one_shot
+        "consistent ({consistent}) should beat one_shot ({one_shot})"
     );
 }
 

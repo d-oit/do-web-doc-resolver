@@ -6,10 +6,7 @@ pub fn apply_env_overrides(config: &mut Config) {
     if let Ok(config_path) = env::var("DO_WDR_CONFIG") {
         match Config::from_file(&config_path) {
             Ok(file_config) => config.merge(file_config),
-            Err(e) => eprintln!(
-                "Warning: ignoring invalid config file {}: {}",
-                config_path, e
-            ),
+            Err(e) => eprintln!("Warning: ignoring invalid config file {config_path}: {e}"),
         }
     } else {
         for path in ["./config.toml", "./do-wdr.toml", "./do-wdr.conf"] {
@@ -23,7 +20,7 @@ pub fn apply_env_overrides(config: &mut Config) {
                     config.merge(file_config);
                     break;
                 }
-                Err(e) => eprintln!("Warning: ignoring invalid config file {}: {}", path, e),
+                Err(e) => eprintln!("Warning: ignoring invalid config file {path}: {e}"),
             }
         }
     }

@@ -92,7 +92,7 @@ mod tests {
                 let _ = socket.shutdown().await;
             }
         });
-        (format!("http://{}/page", addr), handle)
+        (format!("http://{addr}/page"), handle)
     }
 
     #[tokio::test]

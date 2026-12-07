@@ -69,7 +69,7 @@ impl crate::providers::QueryProvider for DuckDuckGoProvider {
             "https://html.duckduckgo.com/html/?q={}",
             urlencoding::encode(query)
         );
-        let jina_url = format!("https://r.jina.ai/{}", ddg_url);
+        let jina_url = format!("https://r.jina.ai/{ddg_url}");
 
         let client = get_client();
         let response = client

@@ -135,7 +135,7 @@ impl SemanticCache {
             .framework
             .probe(query_vector, 5)
             .await
-            .map_err(|e| ResolverError::Cache(format!("probe failed: {}", e)))?;
+            .map_err(|e| ResolverError::Cache(format!("probe failed: {e}")))?;
 
         if hits.is_empty() {
             tracing::debug!("Semantic cache miss for query='{}'", query);
@@ -165,7 +165,7 @@ impl SemanticCache {
                 .framework
                 .get_concept(best_id)
                 .await
-                .map_err(|e| ResolverError::Cache(format!("get_concept failed: {}", e)))?
+                .map_err(|e| ResolverError::Cache(format!("get_concept failed: {e}")))?
             {
                 if let (Some(provider_val), Some(ts_val)) = (
                     concept.metadata.get("provider"),
@@ -275,7 +275,7 @@ impl SemanticCache {
         metadata.insert(
             "results".to_string(),
             serde_json::to_value(results)
-                .map_err(|e| ResolverError::Cache(format!("serialize results: {}", e)))?,
+                .map_err(|e| ResolverError::Cache(format!("serialize results: {e}")))?,
         );
         metadata.insert("provider".to_string(), Value::String(provider.to_string()));
         metadata.insert(
@@ -286,7 +286,7 @@ impl SemanticCache {
         self.framework
             .inject_concept_with_metadata(normalized.clone(), query_vector, metadata)
             .await
-            .map_err(|e| ResolverError::Cache(format!("inject failed: {}", e)))?;
+            .map_err(|e| ResolverError::Cache(format!("inject failed: {e}")))?;
 
         tracing::info!(
             "Stored result in semantic cache: provider={}, query='{}'",
@@ -324,7 +324,7 @@ impl SemanticCache {
         metadata.insert(
             "results".to_string(),
             serde_json::to_value(results)
-                .map_err(|e| ResolverError::Cache(format!("serialize results: {}", e)))?,
+                .map_err(|e| ResolverError::Cache(format!("serialize results: {e}")))?,
         );
         metadata.insert(
             "provider".to_string(),
@@ -338,7 +338,7 @@ impl SemanticCache {
         self.framework
             .inject_concept_with_metadata(normalized, vector, metadata)
             .await
-            .map_err(|e| ResolverError::Cache(format!("inject alias failed: {}", e)))?;
+            .map_err(|e| ResolverError::Cache(format!("inject alias failed: {e}")))?;
 
         Ok(())
     }
@@ -350,7 +350,7 @@ impl SemanticCache {
         self.framework
             .delete_concept(&normalized)
             .await
-            .map_err(|e| ResolverError::Cache(format!("delete failed: {}", e)))?;
+            .map_err(|e| ResolverError::Cache(format!("delete failed: {e}")))?;
 
         tracing::info!("Removed from semantic cache: query='{}'", query);
         Ok(())
@@ -391,7 +391,7 @@ impl SemanticCache {
         query: &str,
         provider: &str,
     ) -> StdResult<Option<Vec<ResolvedResult>>, ResolverError> {
-        let key = format!("{}:{}", provider, query);
+        let key = format!("{provider}:{query}");
         self.query(&key).await
     }
 

@@ -144,7 +144,7 @@ async fn handle_resolve(
     } else if let Some(p) = provider {
         let provider_type: ProviderType = p
             .parse()
-            .map_err(|e| anyhow::anyhow!("Invalid provider: {}", e))?;
+            .map_err(|e| anyhow::anyhow!("Invalid provider: {e}"))?;
         resolver.resolve_direct(input, provider_type).await
     } else {
         resolver.resolve(input).await
@@ -178,7 +178,7 @@ async fn handle_resolve(
                 if let Some(out_path) = output {
                     std::fs::write(out_path, &content)?;
                 } else {
-                    println!("{}", content);
+                    println!("{content}");
                 }
             }
             Ok(())
@@ -189,7 +189,7 @@ async fn handle_resolve(
                 let json_output = JsonOutput::error(&err_msg);
                 json_output.print();
             }
-            Err(anyhow::anyhow!("{}", e))
+            Err(anyhow::anyhow!("{e}"))
         }
     }
 }

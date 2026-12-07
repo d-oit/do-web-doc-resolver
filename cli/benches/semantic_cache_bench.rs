@@ -28,10 +28,9 @@ fn create_test_results(count: usize) -> Vec<ResolvedResult> {
     (0..count)
         .map(|i| {
             ResolvedResult::new(
-                format!("https://example.com/page{}", i),
+                format!("https://example.com/page{i}"),
                 Some(format!(
-                    "Content for page {} with enough characters to be valid",
-                    i
+                    "Content for page {i} with enough characters to be valid"
                 )),
                 "test_provider",
                 0.9 - (i as f64 * 0.1),
@@ -57,7 +56,7 @@ fn bench_store(c: &mut Criterion) {
     // Benchmark storing different query sizes
     for size in [1, 5, 10].iter() {
         group.bench_with_input(BenchmarkId::new("results", size), size, |b, _| {
-            let query = format!("rust programming tutorial bench {}", size);
+            let query = format!("rust programming tutorial bench {size}");
             let test_results = create_test_results(*size);
             b.to_async(&rt).iter(|| async {
                 cache
@@ -166,7 +165,7 @@ fn bench_concurrent(c: &mut Criterion) {
                 let query = if i % 2 == 0 {
                     "base query"
                 } else {
-                    &format!("rapid query {}", i)
+                    &format!("rapid query {i}")
                 };
                 let _ = cache.query(query).await;
             }
@@ -177,7 +176,7 @@ fn bench_concurrent(c: &mut Criterion) {
     group.bench_function("interleaved_ops", |b| {
         b.to_async(&rt).iter(|| async {
             for i in 0..5 {
-                let query = format!("bench query {}", i);
+                let query = format!("bench query {i}");
                 let results = create_test_results(2);
                 let _ = cache.store(&query, &results, "test_provider").await;
                 let _ = cache.query(&query).await;

@@ -92,8 +92,7 @@ impl UrlCascade {
                 }
             }
             _ => Err(ResolverError::Provider(format!(
-                "Invalid URL provider: {}",
-                provider_type
+                "Invalid URL provider: {provider_type}"
             ))),
         }
     }

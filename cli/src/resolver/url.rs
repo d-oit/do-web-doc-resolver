@@ -147,7 +147,7 @@ impl UrlCascade {
             let provider_type: ProviderType = provider
                 .name
                 .parse()
-                .map_err(|e| ResolverError::Provider(format!("Invalid provider name: {}", e)))?;
+                .map_err(|e| ResolverError::Provider(format!("Invalid provider name: {e}")))?;
 
             // Check negative cache
             {
