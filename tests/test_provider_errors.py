@@ -63,9 +63,7 @@ def test_retry_transient_does_not_retry_auth():
 
     def _auth():
         calls["n"] += 1
-        raise httpx.HTTPStatusError(
-            "401 Unauthorized", request=None, response=None
-        )  # type: ignore[arg-type]
+        raise httpx.HTTPStatusError("401 Unauthorized", request=None, response=None)  # type: ignore[arg-type]
 
     # HTTPStatusError without a response still classifies (unknown/auth path);
     # key assertion: only one attempt for non-retryable failures.
