@@ -139,6 +139,17 @@ def test_eligible_threshold():
     assert eligible(9, "none") == "false"
 
 
+def test_prepare_rejects_foreign_root(repo, tmp_path):
+    other = tmp_path / "other"
+    other.mkdir()
+    proc = subprocess.run(
+        ["python", str(SCRIPT), "--root", str(other), "prepare", "0.2.0"],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0
+
+
 def test_prepare_rejects_bad_version(repo):
     before = (repo / "pyproject.toml").read_text()
     proc = subprocess.run(

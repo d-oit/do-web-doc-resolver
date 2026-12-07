@@ -105,6 +105,7 @@ jobs:
             "$eligible" "$bump" "$worthy" "$FORCE_RELEASE"
 
       - name: Assert the green gate for this SHA
+        id: gate
         if: steps.derive.outputs.eligible == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -132,14 +133,18 @@ jobs:
           if [ "$missing" = 1 ]; then
             if [ "${{ github.event_name }}" = workflow_run ]; then
               printf 'sibling workflow still running; its completion triggers its own run\n'
+              printf 'gate_ok=false\n' >> "$GITHUB_OUTPUT"
               exit 0
             fi
             echo "manual dispatch cannot bypass the green gate" >&2
             exit 1
           fi
+          printf 'gate_ok=true\n' >> "$GITHUB_OUTPUT"
 
       - name: Apply the bump
-        if: steps.derive.outputs.eligible == 'true'
+        if: >-
+          steps.derive.outputs.eligible == 'true' &&
+          steps.gate.outputs.gate_ok == 'true'
         run: |
           set -euo pipefail
           python scripts/release_derive.py prepare "${{ steps.derive.outputs.next }}"
@@ -149,7 +154,13 @@ jobs:
           git commit -m "chore(release): v${{ steps.derive.outputs.next }}"
 
       - name: Open or refresh the release pull request
-        if: steps.derive.outputs.eligible == 'true'
+        # Only a green-gated derivation with a version to propose reaches this
+        # step; `none`, `pending`, and `pending-release` are reconciled by the
+        # retire step below. Written as an allowlist so a derivation outcome
+        # added later cannot start proposing a version by accident.
+        if: >-
+          steps.derive.outputs.eligible == 'true' &&
+          steps.gate.outputs.gate_ok == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -185,12 +196,13 @@ jobs:
           set -euo pipefail
           bump="${{ steps.derive.outputs.bump }}"
           next="${{ steps.derive.outputs.next }}"
+          # The winner follows the derivation, not the threshold: a proposal
+          # opened with --force stays the live one while the same version
+          # derives, even when the batch count is below the normal threshold.
           winner_branch=""
-          if [ "${{ steps.derive.outputs.eligible }}" = true ]; then
-            case "$bump" in
-              major | minor | patch) winner_branch="release/v${next}" ;;
-            esac
-          fi
+          case "$bump" in
+            major | minor | patch) winner_branch="release/v${next}" ;;
+          esac
           if [ -z "$winner_branch" ] && [ "$bump" != "pending" ] && [ "$bump" != "pending-release" ]; then
             survivor="stale: no release is derivable from the commits now on \`main\`"
           elif [ "$bump" = "pending" ]; then
@@ -200,9 +212,9 @@ jobs:
           else
             survivor="superseded by the proposal for \`${winner_branch}\`"
           fi
-          owned="$(gh pr list --state open --limit 100 --json number,headRefName \
-            --jq '.[] | select(.headRefName | test($re)) | "\(.number) \(.headRefName)"' \
-            --arg re '^release/v[0-9]+[.][0-9]+[.][0-9]+$')"
+          owned="$(gh pr list --state open --limit 100 --json number,headRefName --jq '
+            .[] | select(.headRefName | test("^release/v[0-9]+[.][0-9]+[.][0-9]+$"))
+            | "\(.number) \(.headRefName)"')"
           while read -r number head; do
             [ -n "$number" ] || continue
             if [ -n "$winner_branch" ] && [ "$head" = "$winner_branch" ]; then
@@ -278,6 +290,8 @@ jobs:
             printf 'held: %s already exists; operator recovery: gh workflow run release.yml -f tag=%s\n' "$tag" "$tag"
             exit 0
           fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git tag -a "$tag" -m "Release $tag"
           git push origin "$tag"
           printf 'tagged %s at %s; release.yml takes it from here\n' "$tag" "$sha"

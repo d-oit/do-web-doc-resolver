@@ -256,6 +256,10 @@ def cmd_eligible(args: argparse.Namespace) -> None:
 def cmd_prepare(args: argparse.Namespace) -> None:
     """Apply a version to the tree: manifests plus changelog section."""
     root = Path(args.root)
+    # sync_versions.py resolves manifests from its own location, not from
+    # --root: preparing anywhere else would silently rewrite the wrong tree.
+    if root.resolve() != ROOT:
+        die(f"prepare runs in the repository checkout ({ROOT}), not {root}")
     version = require_version(args.version, "command line")
     basis = latest_tag(root, args.ref)
     try:
