@@ -182,11 +182,11 @@ pub async fn synthesize_results(
         chrono::Local::now().format("%Y-%m-%d")
     );
 
-    let user_prompt = format!("Query: {}\n\nContext:\n{}", query, context);
+    let user_prompt = format!("Query: {query}\n\nContext:\n{context}");
 
     let response = client
         .post("https://api.mistral.ai/v1/chat/completions")
-        .header("Authorization", format!("Bearer {}", api_key))
+        .header("Authorization", format!("Bearer {api_key}"))
         .json(&json!({
             "model": model,
             "messages": [
@@ -196,11 +196,12 @@ pub async fn synthesize_results(
         }))
         .send()
         .await
-        .map_err(|e| ResolverError::Provider(format!("Synthesis request failed: {}", e)))?;
+        .map_err(|e| ResolverError::Provider(format!("Synthesis request failed: {e}")))?;
 
-    let json: serde_json::Value = response.json().await.map_err(|e| {
-        ResolverError::Provider(format!("Failed to parse synthesis response: {}", e))
-    })?;
+    let json: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|e| ResolverError::Provider(format!("Failed to parse synthesis response: {e}")))?;
 
     let content = json["choices"][0]["message"]["content"]
         .as_str()
@@ -313,7 +314,7 @@ pub fn deterministic_merge(results: &[ResolvedResult]) -> String {
         quality.score, token_est, current_date
     );
 
-    format!("{}{}", header, body_content)
+    format!("{header}{body_content}")
 }
 
 #[cfg(test)]

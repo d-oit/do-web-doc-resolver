@@ -74,15 +74,14 @@ impl crate::providers::QueryProvider for MistralWebSearchProvider {
         let client = get_client();
         let response = client
             .post("https://api.mistral.ai/v1/chat/completions")
-            .header("Authorization", format!("Bearer {}", api_key))
+            .header("Authorization", format!("Bearer {api_key}"))
             .header("Content-Type", "application/json")
             .json(&MistralRequest {
                 model: "mistral-small-latest".to_string(),
                 messages: vec![MistralMessage {
                     role: "user".to_string(),
                     content: format!(
-                        "Search the web for: {}. Provide {} results with URLs and brief descriptions. Return as markdown with clear headers and links.",
-                        query, limit
+                        "Search the web for: {query}. Provide {limit} results with URLs and brief descriptions. Return as markdown with clear headers and links."
                     ),
                 }],
             })

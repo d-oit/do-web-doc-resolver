@@ -58,7 +58,7 @@ impl SemanticCache {
         self.framework
             .inject_concept_with_metadata(key.to_string(), vector, metadata)
             .await
-            .map_err(|e| ResolverError::Cache(format!("inject synthesis failed: {}", e)))?;
+            .map_err(|e| ResolverError::Cache(format!("inject synthesis failed: {e}")))?;
 
         Ok(())
     }
@@ -79,7 +79,7 @@ impl SemanticCache {
             .framework
             .stats()
             .await
-            .map_err(|e| ResolverError::Cache(format!("framework stats failed: {}", e)))?;
+            .map_err(|e| ResolverError::Cache(format!("framework stats failed: {e}")))?;
 
         let hits = self.hit_count.load(std::sync::atomic::Ordering::Relaxed);
         let misses = self.miss_count.load(std::sync::atomic::Ordering::Relaxed);

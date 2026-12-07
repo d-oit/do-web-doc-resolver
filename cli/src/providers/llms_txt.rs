@@ -44,7 +44,7 @@ impl Default for LlmsTxtProvider {
 /// Build the `llms.txt` URL for a page, preserving scheme, host and port.
 fn build_llms_txt_url(url: &str) -> Result<String, ResolverError> {
     let parsed_url =
-        Url::parse(url).map_err(|e| ResolverError::Parse(format!("Invalid URL: {}", e)))?;
+        Url::parse(url).map_err(|e| ResolverError::Parse(format!("Invalid URL: {e}")))?;
 
     Ok(format!(
         "{}://{}{}/llms.txt",
@@ -52,7 +52,7 @@ fn build_llms_txt_url(url: &str) -> Result<String, ResolverError> {
         parsed_url.host_str().unwrap_or(""),
         parsed_url
             .port()
-            .map(|port| format!(":{}", port))
+            .map(|port| format!(":{port}"))
             .unwrap_or_default()
     ))
 }

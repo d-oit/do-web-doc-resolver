@@ -72,7 +72,7 @@ impl crate::providers::UrlProvider for MistralBrowserProvider {
         let client = get_client();
         let create_response = client
             .post("https://api.mistral.ai/v1/agents")
-            .header("Authorization", format!("Bearer {}", api_key))
+            .header("Authorization", format!("Bearer {api_key}"))
             .header("Content-Type", "application/json")
             .json(&CreateAgentRequest {
                 model: "mistral-small-latest",
@@ -112,13 +112,12 @@ impl crate::providers::UrlProvider for MistralBrowserProvider {
         // Step 2: Start a conversation to extract the URL
         let conv_response = client
             .post("https://api.mistral.ai/v1/conversations")
-            .header("Authorization", format!("Bearer {}", api_key))
+            .header("Authorization", format!("Bearer {api_key}"))
             .header("Content-Type", "application/json")
             .json(&StartConversationRequest {
                 agent_id: agent_id.clone(),
                 inputs: format!(
-                    "Extract the main content from this URL and return it as markdown: {}",
-                    url
+                    "Extract the main content from this URL and return it as markdown: {url}"
                 ),
             })
             .send()
@@ -172,8 +171,8 @@ impl crate::providers::UrlProvider for MistralBrowserProvider {
 impl MistralBrowserProvider {
     async fn delete_agent(&self, agent_id: &str, api_key: &str) -> Result<(), ResolverError> {
         get_client()
-            .delete(format!("https://api.mistral.ai/v1/agents/{}", agent_id))
-            .header("Authorization", format!("Bearer {}", api_key))
+            .delete(format!("https://api.mistral.ai/v1/agents/{agent_id}"))
+            .header("Authorization", format!("Bearer {api_key}"))
             .send()
             .await
             .map(|_| ())

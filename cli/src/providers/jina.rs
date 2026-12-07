@@ -56,7 +56,7 @@ impl crate::providers::UrlProvider for JinaProvider {
         }
 
         // Use Jina Reader API
-        let jina_url = format!("https://r.jina.ai/{}", url);
+        let jina_url = format!("https://r.jina.ai/{url}");
         let client = get_client();
 
         let response = client

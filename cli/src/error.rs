@@ -59,7 +59,7 @@ impl From<chaotic_semantic_memory::MemoryError> for ResolverError {
 impl ResolverError {
     /// Create a new error with context
     pub fn with_context<E: std::fmt::Display>(error: E, context: &str) -> Self {
-        ResolverError::Unknown(format!("{}: {}", context, error))
+        ResolverError::Unknown(format!("{context}: {error}"))
     }
 
     /// Check if this is a rate limit error

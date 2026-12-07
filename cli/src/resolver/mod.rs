@@ -164,7 +164,7 @@ impl Resolver {
 
         // Check semantic cache for aggregated/synthesized result
         if let Some(cache) = self.cache.as_ref() {
-            let cache_key = format!("aggregated:{}", input);
+            let cache_key = format!("aggregated:{input}");
             if let Ok(Some(res)) = cache.query(&cache_key).await {
                 if let Some(res) = res.into_iter().next() {
                     let cache_latency = start_time.elapsed().as_millis() as u64;
@@ -267,7 +267,7 @@ impl Resolver {
                     // Store in semantic cache
                     if self.config.semantic_cache.enabled {
                         if let Some(cache) = self.cache.as_ref() {
-                            let cache_key = format!("aggregated:{}", input);
+                            let cache_key = format!("aggregated:{input}");
                             let _ = cache
                                 .store(&cache_key, std::slice::from_ref(&res), &res.source)
                                 .await;

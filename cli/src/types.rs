@@ -88,7 +88,7 @@ impl std::str::FromStr for Profile {
             "balanced" => Ok(Profile::Balanced),
             "fast" => Ok(Profile::Fast),
             "quality" => Ok(Profile::Quality),
-            _ => Err(format!("Unknown profile: {}", s)),
+            _ => Err(format!("Unknown profile: {s}")),
         }
     }
 }
@@ -222,7 +222,7 @@ impl std::str::FromStr for ProviderType {
             "mistral_browser" => Ok(ProviderType::MistralBrowser),
             "docling" => Ok(ProviderType::Docling),
             "ocr" => Ok(ProviderType::Ocr),
-            _ => Err(format!("Unknown provider: {}", s)),
+            _ => Err(format!("Unknown provider: {s}")),
         }
     }
 }

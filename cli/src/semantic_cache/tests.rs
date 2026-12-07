@@ -46,8 +46,8 @@ mod tests_impl {
     fn create_test_results(count: usize) -> Vec<ResolvedResult> {
         (0..count)
             .map(|i| ResolvedResult::new(
-                format!("https://example.com/page{}", i),
-                Some(format!("Content for page {} with enough characters to be valid for testing purposes", i)),
+                format!("https://example.com/page{i}"),
+                Some(format!("Content for page {i} with enough characters to be valid for testing purposes")),
                 "test_provider",
                 0.9 - (i as f64 * 0.1),
             ))
@@ -94,8 +94,7 @@ mod tests_impl {
                 .join(" ");
             assert_eq!(
                 normalized, expected,
-                "Query normalization failed for: {}",
-                input
+                "Query normalization failed for: {input}"
             );
         }
     }
@@ -171,18 +170,18 @@ mod tests_impl {
                 &format!("concurrent read query {}", i % 5)
             };
             let result = cache.query(query).await;
-            assert!(result.is_ok(), "Read operation {} failed", i);
+            assert!(result.is_ok(), "Read operation {i} failed");
         }
 
         for i in 0..10 {
-            let query = format!("concurrent write query {}", i);
+            let query = format!("concurrent write query {i}");
             let results = create_test_results(2);
             let result = cache.store(&query, &results, "test_provider").await;
-            assert!(result.is_ok(), "Write operation {} failed", i);
+            assert!(result.is_ok(), "Write operation {i} failed");
         }
 
         for i in 0..10 {
-            let query = format!("concurrent write query {}", i);
+            let query = format!("concurrent write query {i}");
             let retrieved = cache
                 .query(&query)
                 .await
@@ -194,7 +193,7 @@ mod tests_impl {
         }
 
         for i in 0..5 {
-            let query = format!("interleaved query {}", i);
+            let query = format!("interleaved query {i}");
             let results = create_test_results(2);
 
             cache

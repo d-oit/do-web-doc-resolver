@@ -114,7 +114,7 @@ impl crate::providers::QueryProvider for ExaMcpProvider {
             .unwrap_or("");
 
         let mcp_response: ExaMcpResponse = serde_json::from_str(json_str)
-            .map_err(|e| ResolverError::Parse(format!("Failed to parse MCP response: {}", e)))?;
+            .map_err(|e| ResolverError::Parse(format!("Failed to parse MCP response: {e}")))?;
 
         // Parse the formatted text content into results
         let results = parse_exa_mcp_text(&mcp_response);

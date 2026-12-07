@@ -55,7 +55,7 @@ impl UrlProvider for DoclingProvider {
             }
             Ok(out) => {
                 let err = String::from_utf8_lossy(&out.stderr).to_string();
-                Err(ResolverError::Provider(format!("Docling failed: {}", err)))
+                Err(ResolverError::Provider(format!("Docling failed: {err}")))
             }
             Err(_) => {
                 // Command not found or other exec error
