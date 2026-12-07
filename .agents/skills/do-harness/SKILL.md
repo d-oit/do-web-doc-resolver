@@ -2,7 +2,7 @@
 name: do-harness
 description: Run and troubleshoot the repository's native do-harness verification contract for Python, Rust CLI, Web/UI, and cross-cutting checks.
 license: MIT
-compatibility: do-harness v0.4.7, Python 3.11+, Rust 1.85+, Node 22+
+compatibility: do-harness v0.8.0, Python 3.11+, Rust 1.85+, Node 22+
 allowed-tools: Bash(do-harness:*) Bash(./scripts/quality_gate.sh:*) Read
 metadata:
   author: d-oit
@@ -22,8 +22,8 @@ repository no longer ships a Python harness runner.
 Use the tested release, never floating `main`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/v0.4.7/scripts/install.sh \
-  | sh -s -- --version v0.4.7
+curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/v0.8.0/scripts/install.sh \
+  | sh -s -- --version v0.8.0
 ```
 
 The installer verifies the release `checksums.txt` and installs to
@@ -48,6 +48,12 @@ do-harness status --set verification
 # List/explain selected sensors without running them
 do-harness explain --set verification --changed
 do-harness list
+
+# Pre-flight: print the exact plan (argv, sets, timeouts) without executing
+-do-harness verify --set verification --changed --simulate --format json
+
+# Refresh origin/main before planning or delegating (fail-closed on dirty/diverged)
+do-harness sync --read-only
 ```
 
 `--changed` selects sensors whose `when-changed` globs match the working tree.
@@ -165,7 +171,7 @@ no required sensor can be skipped by glob mismatch.
 2. A deliberately broken temporary fixture must exit non-zero.
 3. A missing signal set must exit non-zero rather than pass vacuously.
 
-CI installs v0.4.7 in the dedicated harness job and sets
+CI installs v0.8.0 in the dedicated harness job and sets
 `DO_HARNESS_REQUIRED=1`; ordinary unit-test jobs skip the real-CLI checks.
 
 ## Fallback
