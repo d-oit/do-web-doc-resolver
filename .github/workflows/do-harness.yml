@@ -19,7 +19,7 @@ env:
   RUST_TOOLCHAIN: '1.85'
   NODE_VERSION: '22'
   PNPM_VERSION: '9.15.9'
-  DO_HARNESS_VERSION: 'v0.4.7'
+  DO_HARNESS_VERSION: 'v0.8.0'
   DO_HARNESS_REQUIRED: '1'
   GIT_CONFIG_COUNT: '1'
   GIT_CONFIG_KEY_0: init.defaultBranch
@@ -42,7 +42,7 @@ jobs:
           cache: 'pip'
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
 

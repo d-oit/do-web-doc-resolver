@@ -152,7 +152,7 @@ impl QueryCascade {
             let provider_type: ProviderType = provider
                 .name
                 .parse()
-                .map_err(|e| ResolverError::Provider(format!("Invalid provider name: {}", e)))?;
+                .map_err(|e| ResolverError::Provider(format!("Invalid provider name: {e}")))?;
 
             // Check negative cache
             {
@@ -239,7 +239,7 @@ impl QueryCascade {
                 latency,
                 match &results {
                     Ok(r) => format!("{} results", r.len()),
-                    Err(e) => format!("error: {}", e),
+                    Err(e) => format!("error: {e}"),
                 }
             );
 

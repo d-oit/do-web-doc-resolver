@@ -73,7 +73,7 @@ fn decode_entities(text: &str) -> String {
 /// Get an attribute value from a tag string
 fn get_attribute(tag_content: &str, attr_name: &str) -> Option<String> {
     let lower = tag_content.to_lowercase();
-    let pattern = format!("{}=", attr_name);
+    let pattern = format!("{attr_name}=");
     if let Some(start) = lower.find(&pattern) {
         let value_part = &tag_content[start + pattern.len()..];
         if let Some(stripped) = value_part.strip_prefix('"') {
@@ -384,7 +384,7 @@ pub(crate) fn strip_html(html: &str) -> String {
                 let tag_name = tag_lower.split_whitespace().next().unwrap_or("");
                 if matches!(tag_name, "script" | "style") && !tag_lower.starts_with('/') {
                     // Optimized skip: look for </script or </style efficiently
-                    let close_tag_start = format!("</{}", tag_name);
+                    let close_tag_start = format!("</{tag_name}");
                     let mut buffer = String::with_capacity(tag_name.len() + 2);
                     for c in chars.by_ref() {
                         if c == '<' {

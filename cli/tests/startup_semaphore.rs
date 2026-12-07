@@ -26,7 +26,7 @@ async fn max_concurrency_respected() {
         }
     };
 
-    let domains: Vec<String> = (0..6).map(|i| format!("{}.example", i)).collect();
+    let domains: Vec<String> = (0..6).map(|i| format!("{i}.example")).collect();
     let result = prewarm_domains(domains, 2, resolve).await;
 
     assert!(result.is_ok());
@@ -52,7 +52,7 @@ async fn prewarm_without_deadlock_or_timeout() {
     // 20 domains, 4-permit semaphore: the acquire loop must drain the queue and
     // join every task. A deadlocked acquire would trip this explicit budget
     // instead of silently hanging the test run.
-    let domains: Vec<String> = (0..20).map(|i| format!("{}.example", i)).collect();
+    let domains: Vec<String> = (0..20).map(|i| format!("{i}.example")).collect();
     tokio::time::timeout(
         Duration::from_secs(10),
         prewarm_domains(domains, 4, resolve),

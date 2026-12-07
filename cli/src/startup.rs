@@ -74,7 +74,7 @@ where
         let mut join_set = JoinSet::new();
 
         for domain in domains {
-            let url = format!("https://{}", domain);
+            let url = format!("https://{domain}");
             let resolve = resolve.clone();
 
             let permit = Arc::clone(&semaphore).acquire_owned().await?;

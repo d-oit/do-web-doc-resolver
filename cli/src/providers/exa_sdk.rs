@@ -74,7 +74,7 @@ impl crate::providers::QueryProvider for ExaSdkProvider {
         let client = get_client();
         let response = client
             .post("https://api.exa.ai/search")
-            .header("Authorization", format!("Bearer {}", api_key))
+            .header("Authorization", format!("Bearer {api_key}"))
             .json(&ExaSearchRequest {
                 query: query.to_string(),
                 num_results: limit,

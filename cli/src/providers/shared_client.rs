@@ -41,7 +41,7 @@ mod tests {
     fn test_shared_client_initialization() {
         let client = get_client();
         // Client should be initialized and usable
-        assert!(!format!("{:?}", client).is_empty());
+        assert!(!format!("{client:?}").is_empty());
     }
 
     #[test]

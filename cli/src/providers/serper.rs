@@ -131,8 +131,7 @@ impl crate::providers::QueryProvider for SerperProvider {
                 credits
             );
             return Err(ResolverError::Quota(format!(
-                "Serper credits exhausted: {}/{}",
-                credits, SERPER_MAX_CREDITS
+                "Serper credits exhausted: {credits}/{SERPER_MAX_CREDITS}"
             )));
         }
 

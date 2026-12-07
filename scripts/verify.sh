@@ -11,7 +11,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-DO_HARNESS_VERSION="${DO_HARNESS_VERSION:-v0.4.7}"
+DO_HARNESS_VERSION="${DO_HARNESS_VERSION:-v0.8.0}"
 MODE="auto"
 for arg in "$@"; do
     case "$arg" in
