@@ -1,0 +1,297 @@
+name: auto-release
+
+# Automated release preparation and tagging, so a `fix:` or `feat:` merge does
+# not wait on someone remembering to bump and tag. Adapted from the
+# `do-harness` auto-release logic (`d-o-hub/do-harness`, `auto-release.yml`
+# plus `scripts/release-manager.sh`), simplified for this codebase:
+#
+# - The version derivation lives in `scripts/release_derive.py` (breaking ->
+#   major, feat -> minor, fix/perf -> patch; three release-worthy commits
+#   before a proposal, `--force` bypasses the threshold).
+# - The green gate is the required-checks ruleset (Lint, Sample Run from CI;
+#   Quality Gate, E2E Tests (web) from CI UI), asserted for the exact main-tip
+#   SHA instead of trusting the trigger alone.
+# - `prepare` opens (or refreshes) one `release/vX.Y.Z` proposal after the
+#   gate; a maintainer merges it. `ship` tags the version already on `main`
+#   after tag-time preflight; the tag push fires `release.yml`, which builds
+#   the binaries and publishes the GitHub Release.
+# - A proposal the derivation no longer produces is closed as superseded, so
+#   at most one automation-owned proposal is open.
+#
+# A manual `workflow_dispatch` of this workflow runs the same two jobs: the
+# useful hand lever for "this version is derived, propose it now" (`prepare`)
+# and "this version is on main and untagged, cut it" (`ship`). `force`
+# bypasses only the batch threshold, never the green gate.
+
+on: # yamllint disable-line rule:truthy
+  workflow_run:
+    workflows: [CI, CI UI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Propose the derived version before the normal commit batch threshold"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare release proposal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success') ||
+      github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout main tip
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Assert main has not advanced
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
+          test -n "$actual"
+          test "$actual" = "$EXPECTED_SHA" || {
+            echo "main advanced after the gate; the newer gate triggers its own run" >&2
+            exit 1
+          }
+
+      - name: Derive the next version
+        id: derive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_RELEASE: ${{ inputs.force || 'false' }}
+        run: |
+          set -euo pipefail
+          published="$(gh release list --limit 100 --json tagName --jq '[.[].tagName] | join(",")')"
+          report="$(python scripts/release_derive.py next --format json --published "$published")"
+          for field in bump next current basis commits release_worthy breaking feature fix; do
+            printf '%s=%s\n' "$field" "$(printf '%s' "$report" | jq -r --arg key "$field" '.[$key]')" \
+              >> "$GITHUB_OUTPUT"
+          done
+          bump="$(printf '%s' "$report" | jq -r '.bump')"
+          worthy="$(printf '%s' "$report" | jq -r '.release_worthy')"
+          eligible=false
+          case "$bump" in
+            major | minor | patch)
+              if [ "$FORCE_RELEASE" = true ]; then
+                eligible="$(python scripts/release_derive.py eligible "$worthy" "$bump" --force)"
+              else
+                eligible="$(python scripts/release_derive.py eligible "$worthy" "$bump")"
+              fi
+              ;;
+          esac
+          printf 'eligible=%s\n' "$eligible" >> "$GITHUB_OUTPUT"
+          printf 'release eligibility: %s (bump=%s release-worthy=%s force=%s)\n' \
+            "$eligible" "$bump" "$worthy" "$FORCE_RELEASE"
+
+      - name: Assert the green gate for this SHA
+        id: gate
+        if: steps.derive.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          filter='.check_runs[]
+            | select(.name == "Lint" or .name == "Sample Run"
+              or .name == "Quality Gate" or .name == "E2E Tests (web)")
+            | "\(.name)=\(.status)/\(.conclusion)"'
+          states="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${sha}/check-runs" \
+            --paginate --jq "$filter" | sort -u)"
+          printf '%s\n' "$states"
+          missing=0
+          for want in "Lint" "Sample Run" "Quality Gate" "E2E Tests (web)"; do
+            line="$(printf '%s\n' "$states" | grep -F "${want}=" || true)"
+            case "$line" in
+              "${want}=completed/success" | "${want}=completed/skipped") ;;
+              *)
+                printf 'gate not green for %s: %s\n' "$want" "${line:-absent}" >&2
+                missing=1
+                ;;
+            esac
+          done
+          if [ "$missing" = 1 ]; then
+            if [ "${{ github.event_name }}" = workflow_run ]; then
+              printf 'sibling workflow still running; its completion triggers its own run\n'
+              printf 'gate_ok=false\n' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "manual dispatch cannot bypass the green gate" >&2
+            exit 1
+          fi
+          printf 'gate_ok=true\n' >> "$GITHUB_OUTPUT"
+
+      - name: Apply the bump
+        if: >-
+          steps.derive.outputs.eligible == 'true' &&
+          steps.gate.outputs.gate_ok == 'true'
+        run: |
+          set -euo pipefail
+          python scripts/release_derive.py prepare "${{ steps.derive.outputs.next }}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --all
+          git commit -m "chore(release): v${{ steps.derive.outputs.next }}"
+
+      - name: Open or refresh the release pull request
+        # Only a green-gated derivation with a version to propose reaches this
+        # step; `none`, `pending`, and `pending-release` are reconciled by the
+        # retire step below. Written as an allowlist so a derivation outcome
+        # added later cannot start proposing a version by accident.
+        if: >-
+          steps.derive.outputs.eligible == 'true' &&
+          steps.gate.outputs.gate_ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${{ steps.derive.outputs.next }}"
+          branch="release/v${version}"
+          git fetch origin "$branch" 2>/dev/null || true
+          git push --force-with-lease origin "HEAD:refs/heads/${branch}"
+          body="$(mktemp)"
+          {
+            printf 'Automated release preparation for `v%s` (bump: **%s**).\n\n' \
+              "$version" "${{ steps.derive.outputs.bump }}"
+            printf 'Derived from %s release-worthy commits (%s total) since `%s`.\n\n' \
+              "${{ steps.derive.outputs.release_worthy }}" \
+              "${{ steps.derive.outputs.commits }}" "${{ steps.derive.outputs.basis }}"
+            printf 'Merging hands off to `ship`, which tags `v%s` and starts the release.\n' "$version"
+          } >"$body"
+          number="$(gh pr list --head "$branch" --state open \
+            --json number --jq '.[0].number // empty')"
+          if [ -z "$number" ]; then
+            gh pr create --base main --head "$branch" \
+              --title "chore(release): v${version}" \
+              --body-file "$body"
+          else
+            gh pr edit "$number" --body-file "$body"
+          fi
+          rm -f "$body"
+
+      - name: Retire superseded release pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bump="${{ steps.derive.outputs.bump }}"
+          next="${{ steps.derive.outputs.next }}"
+          # The winner follows the derivation, not the threshold: a proposal
+          # opened with --force stays the live one while the same version
+          # derives, even when the batch count is below the normal threshold.
+          winner_branch=""
+          case "$bump" in
+            major | minor | patch) winner_branch="release/v${next}" ;;
+          esac
+          if [ -z "$winner_branch" ] && [ "$bump" != "pending" ] && [ "$bump" != "pending-release" ]; then
+            survivor="stale: no release is derivable from the commits now on \`main\`"
+          elif [ "$bump" = "pending" ]; then
+            survivor="superseded: \`v${{ steps.derive.outputs.current }}\` is on \`main\`, which \`ship\` tags"
+          elif [ "$bump" = "pending-release" ]; then
+            survivor="held: \`${{ steps.derive.outputs.basis }}\` is tagged but has no published release yet"
+          else
+            survivor="superseded by the proposal for \`${winner_branch}\`"
+          fi
+          owned="$(gh pr list --state open --limit 100 --json number,headRefName --jq '
+            .[] | select(.headRefName | test("^release/v[0-9]+[.][0-9]+[.][0-9]+$"))
+            | "\(.number) \(.headRefName)"')"
+          while read -r number head; do
+            [ -n "$number" ] || continue
+            if [ -n "$winner_branch" ] && [ "$head" = "$winner_branch" ]; then
+              printf 'kept release pull request #%s (%s)\n' "$number" "$head"
+              continue
+            fi
+            printf 'closing release pull request #%s (%s): %s\n' "$number" "$head" "$survivor"
+            gh pr close "$number" --comment "This proposal is ${survivor}."
+            if git ls-remote --exit-code --heads origin "refs/heads/${head}" >/dev/null 2>&1; then
+              git push origin --delete "refs/heads/${head}"
+            fi
+          done <<<"$owned"
+
+  ship:
+    name: Tag the release candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success') ||
+      github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout main tip
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Tag an untagged version after preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          actual="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
+          test "$actual" = "$sha" || {
+            echo "main advanced; the newer gate handles the release" >&2
+            exit 1
+          }
+          published="$(gh release list --limit 100 --json tagName --jq '[.[].tagName] | join(",")')"
+          report="$(python scripts/release_derive.py next --format json --published "$published")"
+          bump="$(printf '%s' "$report" | jq -r '.bump')"
+          version="$(printf '%s' "$report" | jq -r '.current')"
+          [ "$bump" = "pending" ] || {
+            printf 'no pending release candidate (bump=%s); nothing to ship\n' "$bump"
+            exit 0
+          }
+          python scripts/sync_versions.py
+          grep -q "## \\[${version}\\]" CHANGELOG.md || {
+            printf 'CHANGELOG has no ## [%s] section; refusing to tag\n' "$version" >&2
+            exit 1
+          }
+          filter='.check_runs[]
+            | select(.name == "Lint" or .name == "Sample Run"
+              or .name == "Quality Gate" or .name == "E2E Tests (web)")
+            | "\(.name)=\(.status)/\(.conclusion)"'
+          states="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${sha}/check-runs" \
+            --paginate --jq "$filter" | sort -u)"
+          for want in "Lint" "Sample Run" "Quality Gate" "E2E Tests (web)"; do
+            line="$(printf '%s\n' "$states" | grep -F "${want}=" || true)"
+            case "$line" in
+              "${want}=completed/success" | "${want}=completed/skipped") ;;
+              *)
+                printf 'gate not green for %s: %s\n' "$want" "${line:-absent}" >&2
+                exit 1
+                ;;
+            esac
+          done
+          tag="v${version}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
+            printf 'held: %s already exists; operator recovery: gh workflow run release.yml -f tag=%s\n' "$tag" "$tag"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$tag" -m "Release $tag"
+          git push origin "$tag"
+          printf 'tagged %s at %s; release.yml takes it from here\n' "$tag" "$sha"
