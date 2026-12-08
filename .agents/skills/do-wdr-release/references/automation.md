@@ -55,7 +55,7 @@ jobs:
 
 ## Release Checklist
 
-- [ ] All tests pass (`./scripts/quality_gate.sh`)
+- [ ] All tests pass (`./scripts/verify.sh --full`)
 - [ ] Screenshots captured (`./scripts/capture/capture-release.sh`)
 - [ ] Version bumped in all files
 - [ ] Changelog updated

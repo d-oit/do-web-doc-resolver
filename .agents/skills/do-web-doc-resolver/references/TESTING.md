@@ -248,8 +248,8 @@ test.describe('Resolver', () => {
 Run all checks before committing:
 
 ```bash
-# Full quality gate
-./scripts/quality_gate.sh
+# Full quality gate (canonical entry point)
+./scripts/verify.sh --full
 
 # Individual checks
 python -m pytest tests/ -v -m "not live"  # Python tests
@@ -259,9 +259,13 @@ cd web && npm run lint && npm run build   # Web checks
 
 ### Quality Gate Script
 
+Canonical entry point is `./scripts/verify.sh` (delegates to
+`do-harness verify --set verification --strict`); `./scripts/quality_gate.sh`
+is a thin compatibility alias of `./scripts/verify.sh --full`.
+
 ```bash
 #!/bin/bash
-# scripts/quality_gate.sh
+# scripts/verify.sh --full
 
 set -e
 

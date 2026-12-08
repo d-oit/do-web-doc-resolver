@@ -3,7 +3,7 @@ name: do-harness
 description: Run and troubleshoot the repository's native do-harness verification contract for Python, Rust CLI, Web/UI, and cross-cutting checks.
 license: MIT
 compatibility: do-harness v0.8.0, Python 3.11+, Rust 1.85+, Node 22+
-allowed-tools: Bash(do-harness:*) Bash(./scripts/quality_gate.sh:*) Read
+allowed-tools: Bash(do-harness:*) Bash(./scripts/verify.sh:*) Read
 metadata:
   author: d-oit
   version: "2.0.0"

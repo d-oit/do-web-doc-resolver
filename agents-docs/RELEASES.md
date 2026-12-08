@@ -99,7 +99,7 @@ Generate a changelog for a specific version:
 
 ## Release Workflow
 
-1. Ensure all tests pass: `./scripts/quality_gate.sh`
+1. Ensure all tests pass: `./scripts/verify.sh --full`
 2. Run the release script for the desired version bump.
 3. Push tags: `git push --tags`
 4. The GitHub Actions `release.yml` workflow will:
