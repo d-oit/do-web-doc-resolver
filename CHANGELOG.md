@@ -1,3 +1,221 @@
+## [0.4.0] - 2026-12-08
+
+### Added
+
+- automated release proposals adapted from do-harness (#765)
+- instrument remaining providers with typed failures (#754)
+- typed provider failures plus bounded retry (#753)
+- add the sandboxed scrim JS-rendering provider (#749)
+- add optional local scrim JS-rendering provider (#741)
+- add context routing, discovery, and native harness (#719)
+- **Web**: improve external link accessibility in result cards (#707)
+- add optional quality harness sensors (#683)
+- monthly quality synthesis review for November 2026 (#701)
+- **Web**: add semantic heading and accessible target labels to ResultCard (#686)
+- align synthesis prompt template with 2026 standards (#675)
+- **Web**: convert keyboard shortcuts modal to semantic list markup (#673)
+- monthly quality synthesis review for October 2026 (#656)
+- **Web**: add aria-valuetext to max chars range slider (#649)
+- **Web**: add missing keyboard focus indicators and aria labels (#639)
+- **Web**: wrap visual dismiss symbols in aria-hidden spans (#628)
+- **Docs**: update synthesis example output for 2026 standards (#610)
+- **Web**: add aria-describedby to keyboard shortcuts modal (#600)
+- **Web**: add api key visibility toggles and fix label bindings (#583)
+- **CLI**: close out cache pre-warming with tests, config, and docs (#570)
+- **Web**: implement consistent visual focus indicators across all web UI components (#557)
+- add missing test coverage, cache pre-warming, and security tests
+- **Web**: add close button to mobile sidebar (#535)
+- **Web**: improve accessibility and micro-UX of the web interface
+- align synthesis prompts with 2026 standards
+- align synthesis logic with 2026 standards
+- align synthesis prompt with 2026 standards
+- **CLI**: optimize semantic cache metrics and redundancy pruning
+- add bot-challenge detection + auto-escalation signal (#512)
+- **Web**: improve navigation accessibility with proper ARIA states (#506)
+- add FetchTier enum and stealth escalation layer (#509)
+- apply FetchTier sort to eligible list (#488)
+- add FetchTier enum and provider tier mapping (#488)
+- introduce ReadonlyResolverProtocol (#508)
+- wire visual_clip provider into URL resolution cascade
+- implement visual_resolver.py with ScreenshotEngine, ClipEncoder, VlmCaptioner
+- **Security**: add comprehensive security-scan workflow
+- add do-wdr-visual-resolver agent skill scaffold
+- **CLI**: optimize semantic cache latency reporting and redundancy pruning
+- **Web**: improve ProfileCombobox keyboard accessibility and focus management (#471)
+- **Synthesis**: align quality synthesis with June 2026 standards
+
+### Changed
+
+- **Docs**: refresh stale harness and gate references post v0.8.0 (#769)
+- **Docs**: mark request-body limit gap resolved (#767)
+- **Docs**: dedupe skill matrix, document since and CI env (#764)
+- **Docs**: refresh Rust advisory review state (#761)
+- **CLI**: split oversized modules to enforce 500-line gate (#755)
+- Revert "feat(resolver): add optional local scrim JS-rendering provider (#741)" (#744) (49c8bb2)
+- **Docs**: reconcile README runtime versions and provider cascade (#738)
+- **Docs**: add security and change-validation matrix to canonical skills (#739)
+- **Docs**: align monthly quality synthesis standards for November 2026 (#708)
+- **Docs**: record semantic health audit for November 2026 (#702)
+- **CLI**: optimize domain matching and anchor scoring (#697)
+- **Docs**: update semantic health audit summary for October 26, 2026 (#689)
+- **Docs**: update semantic health audit results for october 2026 (#677)
+- **Docs**: record Wave B merge as PR #668 (#669)
+- **Docs**: record October 2026 semantic health audit results (#662)
+- **CLI**: optimize html entity decoding with byte slice lookahead (#661)
+- Semantic Health Audit and Bias Scorer Domain Optimizations (#657) (f66ea9b)
+- **CLI**: eliminate heap allocation for block tags in strip_html (#650)
+- **CLI**: optimize quality scoring and deterministic merge allocations (#640)
+- **Docs**: update human-facing docs and AGENTS.md workflow (#647)
+- **Docs**: update semantic health audit in ISSUES.md (#623)
+- Verify nightly bridge build and JS-heavy markdown integration (#626) (686a03e)
+- **Docs**: update README, AGENTS.md, and project docs (#603)
+- **Docs**: update semantic health audit for September 2026 (#611)
+- **CLI**: bound word counting iteration in score_result (#609)
+- **Docs**: analyze semantic cache and bridge metrics for August 2026 (#605)
+- **CLI**: update semantic health report for August 2026 (#597)
+- **CLI**: avoid heap allocation in bias scorer spam check (#595)
+- **CI**: lint live PR title/body instead of stale event payload (#579)
+- **Docs**: ADR-017 defer libsql-sqlite3-parser update (#578)
+- remove dead code, split utils into package, expand config output (#575)
+- **CLI**: drop unnecessary Sync bound on prewarm resolve closure (#573)
+- **Docs**: add dependabot auto-merge Monday verification SOP (#568)
+- **Docs**: add august 2026 semantic health summary (#559)
+- build(deps)(deps): bump the cargo-deps group across 1 directory with 11 updates (#561) (53a897c)
+- short-circuit quality score checks (#556)
+- **Docs**: align synthesis prompt templates with latest 2026 standards (#551)
+- Add plans directory to Codacy ignore list (#550) (f266dd6)
+- **Docs**: add Codacy issue resolution protocol to AGENTS.md and codacy skill
+- build(deps)(deps): bump regex in /cli in the cargo-deps group (0c75fed)
+- **CLI**: optimize deterministic merge and fix security vulnerability
+- **CLI**: optimize deterministic merge by reducing line allocations
+- Align synthesis with July 2026 standards (#511) (90e34f4)
+- Feat/ux nav accessibility 14679484262795094248 (#510) (7b4b41e)
+- add trafilatura/readability content-clean mode (#505)
+- Optimize quality scoring with regex early-exit (#507) (95dabf2)
+- **Docs**: update GOAP state after SSRF hardening completion
+- **Docs**: add Codacy rules to swarm skill and references
+- **Docs**: add CI and Codacy merge rules to AGENTS.md
+- **Docs**: update MAX_LINES_AGENTS_MD to 200 in AGENTS.md
+- **Docs**: update human-facing docs and AGENTS.md workflow reference
+- **Docs**: align synthesis logic with 2026 LLM-ready standards
+- **CLI**: optimize content compaction and quality scoring
+- **CLI**: optimize semantic cache and synthesis quality
+- **Docs**: update version to v0.3.9
+
+### Fixed
+
+- **CLI**: apply clippy uninlined_format_args and cargo fmt (#760)
+- pin the fail-closed fork revision (#750)
+- rebase file-size gate onto latest main (#752)
+- **CLI**: move pnpm overrides to workspace file for pnpm 11 compat (#751)
+- **Web**: make session expiry test deterministic (#748)
+- prioritize Serper over DuckDuckGo (#743)
+- **Security**: distributed rate limiting and trusted client identity (#737)
+- **Security**: pin outbound fetches to validated DNS addresses (#735)
+- **Security**: restrict Next.js image optimizer to no remote hosts (#736)
+- **Security**: sign sessions and partition records/history per session (#724) (#734)
+- migrate Firecrawl integrations to v2 (#723)
+- address checkout and reqwest audit warnings (#705)
+- **Security**: patch high-severity OpenCode dependencies (#706)
+- stop routing changes when every provider probe fails (#698)
+- **CLI**: preserve URL identity and provider scope in CSM cache (#682)
+- **Security**: enforce body size limits on API route handlers (#674)
+- complete plan 22 Wave B (#668)
+- **Security**: close Wave A correctness and hardening gaps (#655)
+- **Security**: prevent SSRF in firecrawl and mistral_browser url resolvers (#627)
+- **Security**: harden web SSRF validation for non-canonical IPs (#594)
+- **Web**: repair cli/ui Storybook build (missing deps + mdx misname) (#580)
+- remove dead dependabot npm /packages entry
+- combine and re-score query results on semantic cache hit (#552)
+- **Security**: resolve npm audit vulnerabilities and fix pre-existing CI failures
+- improve HTML stripping and fix linting
+- improve HTML stripping with quote-aware tag parsing
+- preserve indentation in direct_fetch code blocks
+- optimize semantic cache telemetry and sync logic
+- fix unawaited coroutine warning in mock_thread_func
+- resolve DeepSource Python warnings in skills snapshot (#504)
+- **Security**: harden BLOCKED_NETWORKS with cloud metadata endpoints (#503)
+- exclude Bandit checks in test files
+- add CVE-2026-41305 to Trivy ignore for postcss
+- resolve remaining security scan failures
+- set cargo-deny manifest-path to ./cli/Cargo.toml
+- update cargo-deny-action to v2.0.20 for CVSS 4.0 support
+- **Security**: resolve npm vulnerabilities and add CI merge guard rails
+- resolve pre-existing markdownlint and cargo deny failures
+
+### Dependencies
+
+- bump the npm-deps group in /web with 7 updates (#757)
+- bump the github-actions group across 1 directory with 4 updates (#758)
+- pin do-harness v0.8.0 CLI, skill, and workflow (#763)
+- bump blake3 in /cli in the cargo-deps group (#756)
+- bump EmbarkStudios/cargo-deny-action (#747)
+- bump the npm-deps group in /web with 8 updates (#746)
+- bump the cargo-deps group in /cli with 4 updates (#745)
+- standardize Python dev dependencies and verify install paths (#740)
+- bump EmbarkStudios/cargo-deny-action (#722)
+- bump the npm-deps group in /web with 7 updates (#721)
+- bump the cargo-deps group in /cli with 2 updates (#720)
+- bump the npm-deps group in /web with 7 updates (#713)
+- bump the github-actions group with 2 updates (#714)
+- bump toml in /cli in the cargo-deps group (#712)
+- bump the github-actions group with 5 updates (#711)
+- bump the npm-deps group in /web with 12 updates (#710)
+- bump the cargo-deps group in /cli with 2 updates (#709)
+- bump the npm_and_yarn group across 1 directory with 5 updates (#700)
+- bump reviewdog/action-actionlint (#704)
+- bump the npm-deps group in /web with 7 updates (#703)
+- bump follow-redirects from 1.16.1 to 1.16.2 in /web (#699)
+- bump the github-actions group with 3 updates (#692)
+- bump the npm-deps group in /web with 5 updates (#691)
+- bump tokio in /cli in the cargo-deps group (#690)
+- bump follow-redirects from 1.16.0 to 1.16.1 in /web (#685)
+- bump the github-actions group with 2 updates (#678)
+- bump the npm-deps group in /web with 13 updates (#676)
+- bump the npm-deps group in /web with 11 updates (#664)
+- bump the github-actions group with 5 updates (#665)
+- bump the cargo-deps group in /cli with 2 updates (#663)
+- bump the github-actions group with 2 updates (#659)
+- bump the npm-deps group in /web with 6 updates (#658)
+- clear fast-uri, js-yaml and toml advisories (#652)
+- bump vitest and @vitest/coverage-v8 to 5.0.3 in /web (#651)
+- clear brace-expansion and axios advisories (#648)
+- bump the npm-deps group across 1 directory with 9 updates (#644)
+- bump reviewdog/action-actionlint in the github-actions group (#645)
+- bump thiserror in /cli in the cargo-deps group (#643)
+- bump the github-actions group with 2 updates (#637)
+- bump clap in /cli in the cargo-deps group (#633)
+- bump the npm-deps group in /web with 10 updates (#624)
+- bump pnpm/action-setup in the github-actions group (#625)
+- bump toml in /cli in the cargo-deps group (#622)
+- bump joi from 18.2.3 to 18.2.8 in /web (#618)
+- bump the github-actions group with 2 updates (#616)
+- bump the npm-deps group in /web with 11 updates (#613)
+- bump toml in /cli in the cargo-deps group (#612)
+- bump browserslist from 4.28.4 to 4.28.8 in /web (#607)
+- bump @humanfs/node from 0.16.7 to 0.16.8 in /web (#606)
+- bump the npm-deps group across 1 directory with 10 updates (#604)
+- bump blake3 in /cli in the cargo-deps group (#598)
+- patch h2 advisory and document tonic 0.3 chain ignore (#593)
+- bump the github-actions group with 2 updates (#588)
+- bump the npm-deps group in /web with 8 updates (#587)
+- bump the cargo-deps group in /cli with 3 updates (#586)
+- bump vulnerable dev deps in cli/ui pnpm toolchain (#577)
+- auto-merge dependabot patch/minor PRs
+- bump the github-actions group across 1 directory with 9 updates (#562)
+- fix security overrides in npm-deps group bump (#560)
+- bump the npm-deps group across 1 directory with 8 updates (#522)
+- bump the npm-deps group in /web with 9 updates
+- bump EmbarkStudios/cargo-deny-action
+- bump the npm-deps group across 1 directory with 3 updates (#502)
+- bump the github-actions group across 1 directory with 4 updates
+- bump Rust toolchain to 1.89 for cargo-audit deps
+- bump Rust toolchain to 1.88 for cargo-audit compatibility
+- bump mockall from 0.14.0 to 0.15.0 in /cli
+- bump the github-actions group with 3 updates (#465)
+- bump the npm-deps group in /web with 5 updates (#466)
+- bump @types/node from 25.9.3 to 26.0.1 in /web (#467)
+
 ## [Unreleased]
 
 ### Added
