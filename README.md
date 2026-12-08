@@ -200,4 +200,4 @@ cd web && npx playwright test --project=desktop
 
 The native verification entry point is the `do-harness` CLI
 (`do-harness verify --set verification --strict`, config in `do-harness.toml`);
-`quality_gate.sh` is the legacy fallback with equivalent local coverage.
+`quality_gate.sh` is a thin compatibility alias of `verify.sh --full`.
