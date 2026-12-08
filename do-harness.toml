@@ -1,4 +1,4 @@
-# do-harness.toml — native do-harness v0.8.0 contract for the mixed
+# do-harness.toml — native do-harness v0.9.0 contract for the mixed
 # Python / Rust / Node workspace. The compiled CLI is authoritative; see
 # AGENTS.md and .agents/skills/do-harness/SKILL.md.
 language = "generic"

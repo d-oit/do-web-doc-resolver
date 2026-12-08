@@ -110,7 +110,7 @@ Detailed reference material in `agents-docs/`:
   full verification (selector: `scripts/harness_select.py`)
 - **Full gate (release/CI)**: `./scripts/verify.sh --full` — same `verification`
   set the `Do Harness` CI job runs; `./scripts/quality_gate.sh` is a thin alias
-- **Install**: `curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/v0.8.0/scripts/install.sh | sh -s -- --version v0.8.0`
+- **Install**: `curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/v0.9.0/scripts/install.sh | sh -s -- --version v0.9.0`
 - **Diagnostics**: `do-harness doctor`; evidence status: `do-harness status --set verification`
 
 ### Test Commands

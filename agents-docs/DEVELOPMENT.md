@@ -288,15 +288,15 @@ To verify the semantic cache performance and quality synthesis:
 
 ### Quality Harness & Quality Gate
 
-The native `do-harness` CLI (pinned to v0.8.0) is the authoritative
+The native `do-harness` CLI (pinned to v0.9.0) is the authoritative
 multi-runtime verification workflow. `do-harness.toml` uses the strict native
 schema: `language`, `hooks`, `signal-sets`, and `[[sensors]]` with literal
 `argv` arrays and `when-changed` globs.
 
 ```bash
 # Install the tested release (never floating main)
-curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/v0.8.0/scripts/install.sh \
-  | sh -s -- --version v0.8.0
+curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/v0.9.0/scripts/install.sh \
+  | sh -s -- --version v0.9.0
 
 # Diagnose binary resolution, hooks, and state database
 do-harness doctor

@@ -2,7 +2,7 @@
 name: do-harness
 description: Run and troubleshoot the repository's native do-harness verification contract for Python, Rust CLI, Web/UI, and cross-cutting checks.
 license: MIT
-compatibility: do-harness v0.8.0, Python 3.11+, Rust 1.85+, Node 22+
+compatibility: do-harness v0.9.0, Python 3.11+, Rust 1.85+, Node 22+
 allowed-tools: Bash(do-harness:*) Bash(./scripts/verify.sh:*) Read
 metadata:
   author: d-oit
@@ -22,8 +22,8 @@ repository no longer ships a Python harness runner.
 Use the tested release, never floating `main`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/v0.8.0/scripts/install.sh \
-  | sh -s -- --version v0.8.0
+curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/v0.9.0/scripts/install.sh \
+  | sh -s -- --version v0.9.0
 ```
 
 The installer verifies the release `checksums.txt` and installs to
@@ -162,7 +162,7 @@ so a missing runner tool fails instead of recording a SKIP.
 2. A deliberately broken temporary fixture must exit non-zero.
 3. A missing signal set must exit non-zero rather than pass vacuously.
 
-CI installs v0.8.0 in the dedicated harness job and sets
+CI installs v0.9.0 in the dedicated harness job and sets
 `DO_HARNESS_REQUIRED=1`; ordinary unit-test jobs skip the real-CLI checks.
 
 ## Fallback
