@@ -64,7 +64,7 @@ Activate this skill when you need to:
 git status
 
 # Run tests
-./scripts/quality_gate.sh
+./scripts/verify.sh --full
 ```
 
 ### 2. Bump Version

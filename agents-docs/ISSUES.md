@@ -123,12 +123,12 @@
 - **Related**: the records store in `lib/records.ts` is a single process-global map with no per-session partitioning, so `GET /api/records` returns every user's records and `GET /api/records?q=` searches across them. Partitioning is a schema change and is out of scope for the current work.
 - **Status**: Resolved (2026-11-26). `web/lib/session.ts` issues HMAC-signed, HttpOnly, SameSite=Lax, Secure-in-production session tokens with a sliding 7-day lifetime, and `resolveSession` is the only source of the session id used by the routes. Records (`lib/records.ts`), history (`app/api/history/route.ts`) and analytics (`app/api/analytics/route.ts`) are partitioned per verified session; forged or malformed cookies resolve to a fresh empty session. Residual limitation: stores remain in-memory and process-local, so multi-instance deployments must set `SESSION_SECRET` and move to durable storage (see web/README.md, "Session & Data Privacy").
 
-## Known Gap: request-body limits are per-handler
+## Resolved: request-body limits cover all POST handlers
 
-- **Date**: 2026-10-03
-- **Issue**: `readJsonWithLimit` in `web/lib/body-limit.ts` bounds the body for handlers that call it (currently `POST /api/records`). Other handlers still use bare `request.json()`.
+- **Date**: 2026-10-03; **Resolved**: 2026-12-08
+- **Issue**: `readJsonWithLimit` in `web/lib/body-limit.ts` initially bounded only `POST /api/records`; other handlers used bare `request.json()`.
 - **Why**: App Router has no `bodyParser.sizeLimit` equivalent, so the cap has to be applied in code at each entry point.
-- **Status**: Open. Apply to `POST /api/resolve` and `POST /api/history` when they are next touched.
+- **Status**: Resolved. All four POST handlers (`POST /api/records`, `POST /api/resolve`, `POST /api/history`, `POST /api/ui-state`) now read via `readJsonWithLimit` and return 413 on `BodyTooLargeError`, each covered by a 413 test (`records-route`, `resolve-body-limit`, `history-route`, `ui-state-route`).
 
 ## Provider Alert: duckduckgo unstable
 

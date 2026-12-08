@@ -171,7 +171,7 @@ jobs:
           fetch-depth: 0
       
       - name: Run tests
-        run: ./scripts/quality_gate.sh
+        run: ./scripts/verify.sh --full
       
       - name: Build
         run: |
@@ -224,7 +224,7 @@ jobs:
           cd ../cli && cargo build
       
       - name: Run tests
-        run: ./scripts/quality_gate.sh
+        run: ./scripts/verify.sh --full
 ```
 
 ## Secrets

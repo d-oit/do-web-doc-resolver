@@ -22,6 +22,7 @@ jobs:
     name: Free Providers (Exa MCP + Jina + DDG)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    continue-on-error: true # informational: live provider flakiness must not block merge
     if: github.actor != 'dependabot[bot]'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,6 +51,7 @@ jobs:
     name: Mistral Integration
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    continue-on-error: true # informational: live provider flakiness must not block merge
     if: |
       github.actor != 'dependabot[bot]' &&
       (github.event_name == 'push' ||
@@ -86,6 +88,7 @@ jobs:
     name: Firecrawl Integration
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    continue-on-error: true # informational: live provider flakiness must not block merge
     if: |
       github.actor != 'dependabot[bot]' &&
       (github.event_name == 'push' ||
@@ -121,6 +124,7 @@ jobs:
     name: Tavily Integration
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    continue-on-error: true # informational: live provider flakiness must not block merge
     if: |
       github.actor != 'dependabot[bot]' &&
       (github.event_name == 'push' ||
@@ -157,6 +161,7 @@ jobs:
     name: Serper Integration
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    continue-on-error: true # informational: live provider flakiness must not block merge
     if: |
       github.actor != 'dependabot[bot]' &&
       (github.event_name == 'push' ||
@@ -205,6 +210,7 @@ jobs:
     name: Exa Integration
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    continue-on-error: true # informational: live provider flakiness must not block merge
     if: |
       github.actor != 'dependabot[bot]' &&
       (github.event_name == 'push' ||

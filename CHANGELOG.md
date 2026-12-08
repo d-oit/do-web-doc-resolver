@@ -2,7 +2,7 @@
 
 ### Added
 
-- **Harness**: adopt the native `do-harness` v0.4.7 contract with signal sets,
+- **Harness**: adopt the native `do-harness` v0.8.0 contract with signal sets,
   strict evidence CI, and a real-CLI dogfood regression (#715).
 - **Resolver**: context-aware query routing keys, structured attempt outcomes,
   evidence-gated ranking, versioned persistence, and a shared evaluation
@@ -20,7 +20,8 @@
 ### Changed
 
 - **Harness**: remove the repository-specific Python harness runner; the
-  native CLI is authoritative and `quality_gate.sh` remains the fallback.
+  native CLI is authoritative and `quality_gate.sh` remains a thin alias of
+  `verify.sh --full`.
 - **Resolver**: routing memory persists schema v2 and migrates legacy flat
   files and the old aggregate `query` bucket.
 - **Resolver**: discovery runs only after a failed or low-quality primary, so
