@@ -313,7 +313,17 @@ do-harness status --set verification
 
 # Inspect selection without executing
 do-harness explain --set verification --changed
+
+# Pre-flight the exact plan without executing; refresh origin/main first
+do-harness verify --set verification --changed --simulate --format json
+do-harness sync --read-only
+
+# Clean committed branch: select against the CI base (PR base via @ci in CI)
+do-harness verify --set verification --since origin/main --strict
 ```
+
+CI exports `CI=true` and `DO_HARNESS_REQUIRE_TOOLS=1` so a missing runner
+tool fails instead of recording a SKIP.
 
 Signal sets are decision names (`feedback`, `verification`, `release`) that
 reference sensor names; they never embed commands. An empty or unknown set is a

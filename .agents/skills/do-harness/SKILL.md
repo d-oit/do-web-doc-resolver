@@ -50,7 +50,7 @@ do-harness explain --set verification --changed
 do-harness list
 
 # Pre-flight: print the exact plan (argv, sets, timeouts) without executing
--do-harness verify --set verification --changed --simulate --format json
+do-harness verify --set verification --changed --simulate --format json
 
 # Refresh origin/main before planning or delegating (fail-closed on dirty/diverged)
 do-harness sync --read-only
@@ -146,21 +146,12 @@ Select required sensors by change class — never rely on a weaker set silently:
 `--changed` is for local feedback only; CI runs the full `verification` set so
 no required sensor can be skipped by glob mismatch.
 
-## Security & Change Validation Matrix
-
-Select required sensors by change class — never rely on a weaker set silently:
-
-| Change | Required verification |
-|---|---|
-| URL ingress / provider / redirect / browser path | Web SSRF suites (`tests/ssrf-fetch.test.ts`, `tests/ssrf.test.ts`, `tests/ssrf_async.test.ts`) plus `python-test` |
-| API / session / storage changes | Web authorization and session-isolation suites (`tests/records.test.ts`, `tests/api/`) |
-| Provider routing / cost changes | Deterministic budget/fallback/circuit-breaker Python tests (`test_routing_context.py`, `test_cascade_async.py`) |
-| Mirrored skill runtime changes | `python scripts/sync_skill.py --check` (sensor `skill-mirror`) |
-| Documentation / config changes | Docs validator sensor plus command smoke tests |
-| All changes (release/CI) | Full `do-harness verify --set verification --strict` with evidence |
-
-`--changed` is for local feedback only; CI runs the full `verification` set so
-no required sensor can be skipped by glob mismatch.
+For a clean committed branch, select against the CI base instead of the
+working tree: `do-harness verify --set verification --since origin/main
+--strict` (or `--since @ci` in CI to resolve the PR base from provider
+environment variables). `verify --simulate` prints the same selection as a
+plan without executing. CI exports `CI=true` and `DO_HARNESS_REQUIRE_TOOLS=1`
+so a missing runner tool fails instead of recording a SKIP.
 
 ## Dogfood Regression
 

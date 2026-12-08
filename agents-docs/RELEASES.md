@@ -64,6 +64,31 @@ It calls `sync_versions.py --set` internally, so all 4 files stay in sync:
 ./scripts/release.sh 1.2.3 --yes
 ```
 
+## Automated Release Proposals
+
+`do-harness`-style automation: after the green main gate (`CI` + `CI UI`
+required checks), `.github/workflows/auto-release.yml` derives the bump from
+conventional commits since the last release tag and opens (or refreshes) one
+`release/vX.Y.Z` proposal. A maintainer merges the proposal; `ship` then tags
+the version on `main` after tag-time preflight (manifests in sync, changelog
+section present, gate still green), and the tag push fires `release.yml`.
+
+Policy (`scripts/release_derive.py`, tested by
+`tests/test_release_derive.py`):
+
+- Release-worthy: breaking (`type!:` / `BREAKING CHANGE:` footer), `feat`,
+  `fix` / `perf` → major / minor / patch. Docs, chore, and friends never
+  propose a release on their own.
+- A proposal needs three release-worthy commits; `workflow_dispatch` with
+  `force: true` bypasses the threshold, never the green gate.
+- At most one automation-owned proposal is open; superseded ones are closed.
+- A basis tag with no published GitHub Release holds new proposals until the
+  previous release finishes (fail-closed, with an operator message).
+
+Manual `workflow_dispatch` of `auto-release.yml` runs the same two jobs: the
+hand lever for "propose it now" and "cut the untagged version on main".
+`scripts/release.sh` keeps working unchanged for fully manual releases.
+
 ## Changelog Generation
 
 Generate a changelog for a specific version:

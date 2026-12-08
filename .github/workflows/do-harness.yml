@@ -83,6 +83,9 @@ jobs:
         run: do-harness doctor
 
       - name: Run native verification
+        env:
+          CI: 'true'
+          DO_HARNESS_REQUIRE_TOOLS: '1'
         run: |
           mkdir -p .do-harness
           do-harness verify --set verification --strict --format json \
