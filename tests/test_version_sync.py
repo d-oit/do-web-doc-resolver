@@ -57,6 +57,36 @@ def test_version_files_exist():
         assert f.exists(), f"Version file should exist: {f}"
 
 
+def test_cargo_lock_in_sync_with_cargo_toml():
+    """Cargo.lock's do-wdr version must match cli/Cargo.toml.
+
+    Rust sensors declare Cargo.lock as a harness input; a stale lockfile is
+    rewritten by the first cargo command mid-run and invalidates CI evidence
+    (inputs_changed_during_run, seen after the v0.4.0 release).
+    """
+    import re
+
+    cargo_toml = (ROOT / "cli" / "Cargo.toml").read_text()
+    m = re.search(r'^version\s*=\s*"([^"]+)"', cargo_toml, re.MULTILINE)
+    assert m, "cli/Cargo.toml should declare a version"
+    expected = m.group(1)
+
+    lock_text = (ROOT / "cli" / "Cargo.lock").read_text()
+    lines = lock_text.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == 'name = "do-wdr"':
+            for follow in lines[i + 1 : i + 3]:
+                m2 = re.search(r'^version\s*=\s*"([^"]+)"', follow)
+                if m2:
+                    assert m2.group(1) == expected, (
+                        "cli/Cargo.lock do-wdr version "
+                        f"{m2.group(1)} != cli/Cargo.toml version {expected}; "
+                        "run `python scripts/sync_versions.py --fix`"
+                    )
+                    return
+    raise AssertionError("do-wdr entry not found in cli/Cargo.lock")
+
+
 def test_versions_are_valid_semver():
     """Verify all versions are valid semver format."""
     import re

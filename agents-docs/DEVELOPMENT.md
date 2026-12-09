@@ -33,9 +33,13 @@ cargo build --release
 
 ```bash
 cd web
-npm install
+npm ci
 npx playwright install chromium
 ```
+
+Web CI installs with `npm ci` (deterministic from `package-lock.json`); use the
+same command locally so your environment matches CI. `--legacy-peer-deps` is no
+longer needed: the lockfile resolves cleanly on npm 10+ (verified in #729).
 
 ### Git Hooks
 
@@ -96,7 +100,16 @@ npm run build
 
 # Run E2E tests
 npx playwright test --project=desktop
+
+# Unit tests with security-module coverage thresholds
+npm run test:coverage
 ```
+
+The commands above mirror the `CI UI` workflow jobs (lint, typecheck, unit
+tests, coverage thresholds, production build, E2E); its `Quality Gate` job
+fails if any required job fails, is cancelled, or times out. On E2E failure,
+CI uploads the Playwright HTML report and retry traces as artifacts with 7-day
+retention.
 
 ### Dependency Update Policy
 

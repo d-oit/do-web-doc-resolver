@@ -2,7 +2,8 @@
 """Synchronize version numbers across all project files.
 
 Source of truth: pyproject.toml [project] version.
-Targets: cli/Cargo.toml, web/package.json, cli/src/cli.rs.
+Targets: cli/Cargo.toml, cli/Cargo.lock (do-wdr entry), web/package.json,
+cli/src/cli.rs.
 
 Usage:
     python scripts/sync_versions.py           # check only (exit 1 if drift)
@@ -45,6 +46,42 @@ VERSION_FILES: list[dict[str, Any]] = [
 ]
 
 SOURCE_INDEX = 0  # pyproject.toml is source of truth
+
+# Cargo.lock carries the do-wdr package version too. Rust sensors in
+# do-harness.toml declare it as a sensor input, so letting `cargo` rewrite it
+# after a release bump invalidates harness evidence mid-run
+# (inputs_changed_during_run). It must be bumped together with cli/Cargo.toml.
+LOCK_PATH = "cli/Cargo.lock"
+LOCK_PACKAGE = "do-wdr"
+
+
+def read_lock_version() -> str | None:
+    """Read the do-wdr package version from Cargo.lock."""
+    lockfile = ROOT / LOCK_PATH
+    if not lockfile.exists():
+        return None
+    lines = lockfile.read_text().splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == f'name = "{LOCK_PACKAGE}"':
+            for follow in lines[i + 1 : i + 3]:
+                m = re.search(r'^version\s*=\s*"([^"]+)"', follow)
+                if m:
+                    return m.group(1)
+    return None
+
+
+def write_lock_version(new_version: str) -> None:
+    """Update the do-wdr package version in Cargo.lock."""
+    lockfile = ROOT / LOCK_PATH
+    lines = lockfile.read_text().splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if line.strip() == f'name = "{LOCK_PACKAGE}"':
+            for j in range(i + 1, min(i + 3, len(lines))):
+                if re.match(r'^version\s*=\s*"', lines[j]):
+                    lines[j] = f'version = "{new_version}"\n'
+                    lockfile.write_text("".join(lines))
+                    return
+    raise SystemExit(f"❌ {LOCK_PACKAGE} entry not found in {LOCK_PATH}")
 
 
 def read_version(entry: dict[str, str]) -> str | None:
@@ -120,6 +157,8 @@ def check_versions() -> tuple[dict[str, str | None], bool]:
         return versions, False
 
     all_match = True
+    lock_version = read_lock_version()
+    versions["cli/Cargo.lock"] = lock_version
     for label, ver in versions.items():
         if ver is None:
             print(f"⚠️  {label}: file not found")
@@ -154,6 +193,13 @@ def fix_versions(target_version: str | None = None) -> bool:
         else:
             write_version(entry, target_version)
             print(f"  🔧 {entry['label']}: {current} → {target_version}")
+
+    lock_version = read_lock_version()
+    if lock_version == target_version:
+        print(f"  ✅ cli/Cargo.lock: already {target_version}")
+    else:
+        write_lock_version(target_version)
+        print(f"  🔧 cli/Cargo.lock: {lock_version} → {target_version}")
 
     return True
 

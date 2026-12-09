@@ -26,4 +26,9 @@ describe("isUrl", () => {
   it("rejects strings with whitespace inside the URL", () => {
     expect(isUrl("https://example.com/a b")).toBe(false);
   });
+
+  it("tolerates missing input", () => {
+    expect(isUrl(undefined as unknown as string)).toBe(false);
+    expect(isUrl(null as unknown as string)).toBe(false);
+  });
 });
