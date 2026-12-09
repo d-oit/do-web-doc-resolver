@@ -60,7 +60,7 @@ jobs:
         run: |
           pip install -r requirements.txt
           pip install ruff black mypy types-requests
-          cd web && npm ci --legacy-peer-deps
+          cd web && npm ci
 
       - name: Detect unused scripts
         id: unused

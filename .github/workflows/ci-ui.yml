@@ -75,7 +75,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
 
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
         working-directory: web
 
       - run: npm run lint
@@ -94,7 +94,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
 
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
         working-directory: web
 
       - run: npm run typecheck
@@ -113,11 +113,39 @@ jobs:
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
 
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
         working-directory: web
 
       - run: npm test
         working-directory: web
+
+  web-coverage:
+    name: Coverage Thresholds (web)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+        working-directory: web
+
+      - name: Run tests with security-module coverage thresholds
+        run: npm run test:coverage
+        working-directory: web
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-coverage-report
+          path: web/coverage/
+          retention-days: 7
+          if-no-files-found: error
 
   web-build:
     name: Build (web)
@@ -132,7 +160,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
 
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
         working-directory: web
 
       - run: npm run build
@@ -153,7 +181,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
 
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
         working-directory: web
 
       - name: Cache Playwright browsers
@@ -179,12 +207,23 @@ jobs:
         env:
           BASE_URL: http://localhost:3000
 
+      - name: Upload Playwright report and failure traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            web/playwright-report/
+            web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     if: always()
-    needs: [lint, test, web-lint, web-typecheck, web-test, web-build, web-e2e]
+    needs: [lint, test, web-lint, web-typecheck, web-test, web-coverage, web-build, web-e2e]
     steps:
       - name: Check results
         run: |
@@ -194,6 +233,7 @@ jobs:
             "${{ needs.web-lint.result }}"
             "${{ needs.web-typecheck.result }}"
             "${{ needs.web-test.result }}"
+            "${{ needs.web-coverage.result }}"
             "${{ needs.web-build.result }}"
             "${{ needs.web-e2e.result }}"
           )

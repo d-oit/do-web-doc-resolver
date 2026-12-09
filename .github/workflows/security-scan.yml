@@ -140,7 +140,7 @@ jobs:
 
       - name: Run npm audit (web)
         run: |
-          cd web && npm ci --legacy-peer-deps
+          cd web && npm ci
           npm audit --audit-level=low
 
       - name: Run npm audit (OpenCode)

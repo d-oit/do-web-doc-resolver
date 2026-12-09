@@ -61,7 +61,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Install web dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci
         working-directory: web
 
       - name: Install CLI UI dependencies

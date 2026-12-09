@@ -6,7 +6,11 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : 4,
-  reporter: "html",
+  // CI keeps the HTML report closed and adds a list reporter for readable logs;
+  // the report and retry traces are uploaded as artifacts on failure.
+  reporter: process.env.CI
+    ? [["list"], ["html", { open: "never" }]]
+    : "html",
   use: {
     baseURL: process.env.BASE_URL || "https://web-eight-ivory-29.vercel.app/",
     trace: "on-first-retry",
