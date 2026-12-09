@@ -262,7 +262,7 @@ when-changed = [
   "cli/ui/package.json",
   "scripts/sync_versions.py",
 ]
-inputs = ["pyproject.toml", "cli/Cargo.toml", "web/package.json", "cli/ui/package.json", "scripts/sync_versions.py"]
+inputs = ["pyproject.toml", "cli/Cargo.toml", "cli/Cargo.lock", "web/package.json", "cli/ui/package.json", "scripts/sync_versions.py"]
 timeout = 300
 fix = "Run `python scripts/sync_versions.py --set <tag-without-v>`."
 
