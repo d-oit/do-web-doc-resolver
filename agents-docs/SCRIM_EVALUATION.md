@@ -108,3 +108,37 @@ The provider moves out of "registered but absent from cascades" only with a comm
 3. Compare against `mistral_browser` and `visual_clip` per URL on: success (quality score ≥ the
    no-noise threshold), latency, and cost (scrim is local, so local CPU/wall clock only).
 4. Commit the raw results and the derived tier/position in `PROVIDER_TIERS` and routing profiles.
+
+## Benchmark results (2026-12-10)
+
+Run with `scripts/bench_scrim.py` over the committed corpus
+[`tests/fixtures/scrim_bench_cases.json`](../tests/fixtures/scrim_bench_cases.json) (8 JS-heavy +
+6 static-control documentation URLs); raw per-URL results in
+[`docs/benchmarks/scrim_bench_results.json`](../docs/benchmarks/scrim_bench_results.json). The
+sandbox images were built from pinned fork commit `55cc80c`, and
+`scripts/sandbox/e2e_isolation.sh` passed 7/7 immediately before the run.
+
+| Provider | Acceptable / total | Mean quality | Mean latency | p95 latency |
+| --- | --- | --- | --- | --- |
+| `scrim` | **12 / 14** | 1.0 | 2.1 s | 3.8 s |
+| `visual_clip` | 0 / 14 (13 resolved) | 0.5 | 4.0 s | 4.9 s |
+| `mistral_browser` | skipped — invalid API key (401) in the benchmark environment | — | — | — |
+
+- Success is `score_content(content).acceptable`, the cascade's own gate. Scrim extracted
+  acceptable content from 6/8 JS-heavy pages and 6/6 static controls. Its two misses are the
+  hardest client-rendered SPAs in the corpus (`rxjs.dev/api`: 6 chars; `angular.dev`: 263 chars) —
+  scrim renders them but its markdown extraction of the app shell stays thin, and the provider
+  correctly falls through instead of returning shells.
+- `visual_clip` captures and CLIP-ranks screenshots (a stale-event-loop bug in
+  `ScreenshotEngine._ensure_browser` that failed every call after the first was fixed in the same
+  effort), but its VLM captioning step received 401 from both Mistral and OpenRouter keys, so it
+  returned only short fallback text: resolved, never acceptable in this environment.
+- `mistral_browser` could not be measured: the environment's `MISTRAL_API_KEY` is rejected (401).
+
+### Tier / position decision
+
+`scrim` keeps its provisional `PAID_BROWSER` entry in `PROVIDER_TIERS` and stays **out of every
+default cascade order**. The local results justify opt-in use, but the ADR requires the
+`mistral_browser` comparison before any cascade promotion, and that column is missing for auth
+reasons. Rerun `python scripts/bench_scrim.py` with a valid `MISTRAL_API_KEY`; if scrim holds its
+advantage there, promotion can be committed from that run.

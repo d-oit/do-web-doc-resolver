@@ -109,10 +109,26 @@ class ScreenshotEngine:
         self.playwright: Any = None
         self.browser: Any = None
         self.context: Any = None
+        self._loop: Any = None
 
     async def _ensure_browser(self) -> None:
-        if self.browser:
-            return
+        current_loop = asyncio.get_running_loop()
+        # The resolver's sync path runs each call in its own asyncio.run() loop.
+        # Playwright async objects are bound to the loop that created them, so a
+        # browser kept from a previous (now closed) loop fails every request
+        # with "Target page, context or browser has been closed". Rebuild it.
+        if self.browser is not None:
+            if self._loop is current_loop and not self.browser.is_closed():
+                return
+            try:
+                await self.browser.close()
+            except Exception:
+                # Best-effort close of a browser bound to a stale loop; a
+                # failure here only leaks resources that get replaced below.
+                logger.debug("Failed to close stale Playwright browser", exc_info=True)
+            self.browser = None
+            self.context = None
+            self.playwright = None
         pw = _import_playwright()
         self.playwright = await pw().__aenter__()
         self.browser = await self.playwright.chromium.launch(
@@ -121,6 +137,7 @@ class ScreenshotEngine:
         self.context = await self.browser.new_context(
             viewport={"width": self.cfg.viewport_width, "height": self.cfg.viewport_height}
         )
+        self._loop = current_loop
 
     async def capture(self, url: str) -> list[Any]:
         """Returns cfg.scroll_frames PIL images."""

@@ -2,7 +2,10 @@
 
 - **Status**: Accepted; the required boundary is implemented — see
   [`agents-docs/SCRIM_EVALUATION.md`](../../agents-docs/SCRIM_EVALUATION.md) and the proven
-  sandbox in [`scripts/sandbox/`](../../scripts/sandbox/README.md)
+  sandbox in [`scripts/sandbox/`](../../scripts/sandbox/README.md). The benchmark gate has run
+  (2026-12-10): scrim passed 12/14 through the sandbox runner, but the `mistral_browser`
+  comparison column is pending a valid API key, so scrim remains opt-in and out of default
+  cascades.
 - **Date**: 2026-11-21
 - **Issue**: #718
 - **Decision owner**: resolver maintainers
