@@ -123,7 +123,9 @@ class ScreenshotEngine:
             try:
                 await self.browser.close()
             except Exception:
-                pass
+                # Best-effort close of a browser bound to a stale loop; a
+                # failure here only leaks resources that get replaced below.
+                logger.debug("Failed to close stale Playwright browser", exc_info=True)
             self.browser = None
             self.context = None
             self.playwright = None
