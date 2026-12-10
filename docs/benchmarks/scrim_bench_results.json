@@ -1,0 +1,414 @@
+{
+  "generated_at": "2026-12-10T07:45:21Z",
+  "wall_clock_s": 96.3,
+  "providers": [
+    "scrim",
+    "visual_clip"
+  ],
+  "summary": {
+    "scrim": {
+      "resolved": 12,
+      "acceptable": 12,
+      "acceptable_rate": 0.857,
+      "mean_quality_score": 1.0,
+      "mean_latency_s": 2.131,
+      "p95_latency_s": 3.78,
+      "by_category": {
+        "js_heavy": {
+          "ok": 6,
+          "acceptable": 6,
+          "total": 8
+        },
+        "static_control": {
+          "ok": 6,
+          "acceptable": 6,
+          "total": 6
+        }
+      }
+    },
+    "mistral_browser": {
+      "resolved": 0,
+      "acceptable": 0,
+      "acceptable_rate": 0.0,
+      "mean_quality_score": null,
+      "mean_latency_s": null,
+      "p95_latency_s": null,
+      "by_category": {
+        "js_heavy": {
+          "ok": 0,
+          "acceptable": 0,
+          "total": 8
+        },
+        "static_control": {
+          "ok": 0,
+          "acceptable": 0,
+          "total": 6
+        }
+      }
+    },
+    "visual_clip": {
+      "resolved": 13,
+      "acceptable": 0,
+      "acceptable_rate": 0.0,
+      "mean_quality_score": 0.5,
+      "mean_latency_s": 3.993,
+      "p95_latency_s": 4.944,
+      "by_category": {
+        "js_heavy": {
+          "ok": 7,
+          "acceptable": 0,
+          "total": 8
+        },
+        "static_control": {
+          "ok": 6,
+          "acceptable": 0,
+          "total": 6
+        }
+      }
+    }
+  },
+  "corpus": "Scrim benchmark corpus (ADR-019 benchmark gate, issue #718). Fixed set of documentation URLs: js_heavy pages depend on JavaScript execution for their main content (plain HTTP extraction returns empty shells or navigation-only text); static_control pages are fully server-rendered and every provider should extract them.",
+  "results": [
+    {
+      "url": "https://tanstack.com/query/latest/docs/framework/react/overview",
+      "category": "js_heavy",
+      "providers": {
+        "scrim": {
+          "status": "ok",
+          "content_chars": 8000,
+          "quality_score": 1.0,
+          "acceptable": true,
+          "metadata": {
+            "elapsed_ms": 1939,
+            "renderer": "scrim-sandbox"
+          },
+          "latency_s": 1.985
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 279,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 9.331
+        }
+      }
+    },
+    {
+      "url": "https://rxjs.dev/api",
+      "category": "js_heavy",
+      "providers": {
+        "scrim": {
+          "status": "empty",
+          "content_chars": 0,
+          "quality_score": null,
+          "acceptable": false,
+          "latency_s": 1.236
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 236,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 3.019
+        }
+      }
+    },
+    {
+      "url": "https://ngrx.io/api",
+      "category": "js_heavy",
+      "providers": {
+        "scrim": {
+          "status": "ok",
+          "content_chars": 1353,
+          "quality_score": 1.0,
+          "acceptable": true,
+          "metadata": {
+            "elapsed_ms": 1226,
+            "renderer": "scrim-sandbox"
+          },
+          "latency_s": 1.237
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 235,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 3.399
+        }
+      }
+    },
+    {
+      "url": "https://angular.dev/guide/templates",
+      "category": "js_heavy",
+      "providers": {
+        "scrim": {
+          "status": "empty",
+          "content_chars": 0,
+          "quality_score": null,
+          "acceptable": false,
+          "latency_s": 1.184
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 251,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 4.496
+        }
+      }
+    },
+    {
+      "url": "https://lit.dev/docs/components/overview/",
+      "category": "js_heavy",
+      "providers": {
+        "scrim": {
+          "status": "ok",
+          "content_chars": 4649,
+          "quality_score": 1.0,
+          "acceptable": true,
+          "metadata": {
+            "elapsed_ms": 2939,
+            "renderer": "scrim-sandbox"
+          },
+          "latency_s": 2.948
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 257,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 4.944
+        }
+      }
+    },
+    {
+      "url": "https://qwik.dev/docs/components/tasks/",
+      "category": "js_heavy",
+      "providers": {
+        "scrim": {
+          "status": "ok",
+          "content_chars": 8000,
+          "quality_score": 1.0,
+          "acceptable": true,
+          "metadata": {
+            "elapsed_ms": 6109,
+            "renderer": "scrim-sandbox"
+          },
+          "latency_s": 6.118
+        },
+        "visual_clip": {
+          "status": "empty",
+          "content_chars": 0,
+          "quality_score": null,
+          "acceptable": false,
+          "latency_s": 12.356
+        }
+      }
+    },
+    {
+      "url": "https://docs.solidjs.com/",
+      "category": "js_heavy",
+      "providers": {
+        "scrim": {
+          "status": "ok",
+          "content_chars": 8000,
+          "quality_score": 1.0,
+          "acceptable": true,
+          "metadata": {
+            "elapsed_ms": 1941,
+            "renderer": "scrim-sandbox"
+          },
+          "latency_s": 1.954
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 241,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 2.597
+        }
+      }
+    },
+    {
+      "url": "https://orm.drizzle.team/docs/overview",
+      "category": "js_heavy",
+      "providers": {
+        "scrim": {
+          "status": "ok",
+          "content_chars": 8000,
+          "quality_score": 1.0,
+          "acceptable": true,
+          "metadata": {
+            "elapsed_ms": 1986,
+            "renderer": "scrim-sandbox"
+          },
+          "latency_s": 1.998
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 254,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 3.515
+        }
+      }
+    },
+    {
+      "url": "https://docs.pytest.org/en/stable/",
+      "category": "static_control",
+      "providers": {
+        "scrim": {
+          "status": "ok",
+          "content_chars": 6801,
+          "quality_score": 1.0,
+          "acceptable": true,
+          "metadata": {
+            "elapsed_ms": 1271,
+            "renderer": "scrim-sandbox"
+          },
+          "latency_s": 1.32
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 250,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 3.811
+        }
+      }
+    },
+    {
+      "url": "https://docs.astral.sh/ruff/",
+      "category": "static_control",
+      "providers": {
+        "scrim": {
+          "status": "ok",
+          "content_chars": 5891,
+          "quality_score": 1.0,
+          "acceptable": true,
+          "metadata": {
+            "elapsed_ms": 969,
+            "renderer": "scrim-sandbox"
+          },
+          "latency_s": 0.997
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 244,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 3.249
+        }
+      }
+    },
+    {
+      "url": "https://doc.rust-lang.org/std/",
+      "category": "static_control",
+      "providers": {
+        "scrim": {
+          "status": "ok",
+          "content_chars": 8000,
+          "quality_score": 1.0,
+          "acceptable": true,
+          "metadata": {
+            "elapsed_ms": 768,
+            "renderer": "scrim-sandbox"
+          },
+          "latency_s": 0.797
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 246,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 2.766
+        }
+      }
+    },
+    {
+      "url": "https://docs.python.org/3/library/asyncio.html",
+      "category": "static_control",
+      "providers": {
+        "scrim": {
+          "status": "ok",
+          "content_chars": 8000,
+          "quality_score": 1.0,
+          "acceptable": true,
+          "metadata": {
+            "elapsed_ms": 1271,
+            "renderer": "scrim-sandbox"
+          },
+          "latency_s": 1.293
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 262,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 2.586
+        }
+      }
+    },
+    {
+      "url": "https://docs.pydantic.dev/latest/",
+      "category": "static_control",
+      "providers": {
+        "scrim": {
+          "status": "ok",
+          "content_chars": 6129,
+          "quality_score": 1.0,
+          "acceptable": true,
+          "metadata": {
+            "elapsed_ms": 3749,
+            "renderer": "scrim-sandbox"
+          },
+          "latency_s": 3.78
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 249,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 3.422
+        }
+      }
+    },
+    {
+      "url": "https://nextjs.org/docs/app/getting-started/installation",
+      "category": "static_control",
+      "providers": {
+        "scrim": {
+          "status": "ok",
+          "content_chars": 8000,
+          "quality_score": 1.0,
+          "acceptable": true,
+          "metadata": {
+            "elapsed_ms": 1123,
+            "renderer": "scrim-sandbox"
+          },
+          "latency_s": 1.151
+        },
+        "visual_clip": {
+          "status": "ok",
+          "content_chars": 272,
+          "quality_score": 0.5,
+          "acceptable": false,
+          "metadata": null,
+          "latency_s": 4.776
+        }
+      }
+    }
+  ]
+}

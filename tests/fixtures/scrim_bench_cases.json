@@ -1,0 +1,75 @@
+{
+  "description": "Scrim benchmark corpus (ADR-019 benchmark gate, issue #718). Fixed set of documentation URLs: js_heavy pages depend on JavaScript execution for their main content (plain HTTP extraction returns empty shells or navigation-only text); static_control pages are fully server-rendered and every provider should extract them.",
+  "cases": [
+    {
+      "url": "https://tanstack.com/query/latest/docs/framework/react/overview",
+      "category": "js_heavy",
+      "note": "TanStack docs are a client-rendered SPA; plain HTTP fetch returns an empty shell."
+    },
+    {
+      "url": "https://rxjs.dev/api",
+      "category": "js_heavy",
+      "note": "rxjs.dev is a fully client-rendered Angular app; plain HTTP fetch returns a ~100-char empty shell."
+    },
+    {
+      "url": "https://ngrx.io/api",
+      "category": "js_heavy",
+      "note": "NgRx API reference renders its searchable index client-side; naive extraction yields ~1k chars of shell."
+    },
+    {
+      "url": "https://angular.dev/guide/templates",
+      "category": "js_heavy",
+      "note": "Angular.dev renders most of its navigation and content client-side."
+    },
+    {
+      "url": "https://lit.dev/docs/components/overview/",
+      "category": "js_heavy",
+      "note": "lit.dev is a client-rendered docs SPA."
+    },
+    {
+      "url": "https://qwik.dev/docs/components/tasks/",
+      "category": "js_heavy",
+      "note": "Qwik docs rely on client-side resumability and interactive rendering."
+    },
+    {
+      "url": "https://docs.solidjs.com/",
+      "category": "js_heavy",
+      "note": "SolidJS docs render large parts client-side; naive HTML extraction returns mostly navigation."
+    },
+    {
+      "url": "https://orm.drizzle.team/docs/overview",
+      "category": "js_heavy",
+      "note": "Drizzle ORM docs are a client-heavy SPA."
+    },
+    {
+      "url": "https://docs.pytest.org/en/stable/",
+      "category": "static_control",
+      "note": "Fully server-rendered Sphinx docs; every provider should succeed."
+    },
+    {
+      "url": "https://docs.astral.sh/ruff/",
+      "category": "static_control",
+      "note": "Static MkDocs Material site."
+    },
+    {
+      "url": "https://doc.rust-lang.org/std/",
+      "category": "static_control",
+      "note": "Static rustdoc output."
+    },
+    {
+      "url": "https://docs.python.org/3/library/asyncio.html",
+      "category": "static_control",
+      "note": "Fully static Sphinx HTML."
+    },
+    {
+      "url": "https://docs.pydantic.dev/latest/",
+      "category": "static_control",
+      "note": "Static MkDocs site."
+    },
+    {
+      "url": "https://nextjs.org/docs/app/getting-started/installation",
+      "category": "static_control",
+      "note": "Next.js docs are server-rendered despite the React tooling."
+    }
+  ]
+}
