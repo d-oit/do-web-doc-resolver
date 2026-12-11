@@ -237,8 +237,7 @@ class QueryContext:
 
     def routing_key(self) -> str:
         return (
-            f"q:v{self.schema_version}:{self.intent}:{self.topic}:"
-            f"{self.language}:{self.platform}"
+            f"q:v{self.schema_version}:{self.intent}:{self.topic}:{self.language}:{self.platform}"
         )
 
     def to_dict(self) -> dict[str, Any]:
