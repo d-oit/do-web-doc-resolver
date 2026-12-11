@@ -65,7 +65,18 @@ jobs:
           pip install ruff black
 
       - name: Run Integration Tests
-        run: PYTHONPATH=. pytest tests/integration/
+        # These are live tests against external sites and providers; they fail
+        # intermittently on runner rate limits (see issue #742). Retry per the
+        # repo convention: DEFAULT_MAX_RETRIES=3, DEFAULT_RETRY_DELAY_SECONDS=5.
+        run: |
+          for attempt in 1 2 3; do
+            if PYTHONPATH=. pytest tests/integration/; then
+              exit 0
+            fi
+            echo "::warning::Integration tests failed on attempt $attempt/3; retrying in 5s"
+            sleep 5
+          done
+          exit 1
         env:
           EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
