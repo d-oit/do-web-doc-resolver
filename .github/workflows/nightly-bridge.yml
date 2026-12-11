@@ -81,6 +81,9 @@ jobs:
       - name: Format Rust
         run: cd cli && cargo fmt
 
+      - name: Sync skill mirror
+        run: python scripts/sync_skill.py
+
       - name: Commit and create PR
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,12 +94,14 @@ jobs:
             git config --global user.name "github-actions[bot]"
             git config --global user.email "github-actions[bot]@users.noreply.github.com"
             git checkout -b "$BRANCH"
-            git commit -m "chore(nightly): automated format and fixup"
+            # 'ci' is the only repo-wide scope accepted by commitlint's scope-enum;
+            # 'nightly' fails the commitlint and PR-title gates.
+            git commit -m "chore(ci): automated format and fixup"
             git push origin "$BRANCH"
             gh pr create \
               --base main \
               --head "$BRANCH" \
-              --title "chore(nightly): automated format and fixup" \
+              --title "chore(ci): automated format and fixup" \
               --body "Auto-format fixup from nightly CI run $(date +%Y-%m-%d)." \
               --label automated
           else
