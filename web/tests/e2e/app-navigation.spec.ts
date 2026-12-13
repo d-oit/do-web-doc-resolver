@@ -1,6 +1,6 @@
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect, playwright/no-skipped-test */
 import { test, expect } from "@playwright/test";
-import { ensureSidebarOpen, mockAppState, waitForApp } from "./helpers/app-fixtures";
+import { ensureSidebarOpen, waitForApp } from "./helpers/app-fixtures";
 
 test.describe("Security Headers", () => {
   test("response has X-Content-Type-Options", async ({ page }) => {

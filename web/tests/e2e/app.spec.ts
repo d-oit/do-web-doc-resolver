@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { ensureSidebarOpen, mockAppState, waitForApp } from "./helpers/app-fixtures";
+import { mockAppState, waitForApp } from "./helpers/app-fixtures";
 
 test.describe("Page Load & Structure", () => {
   test("loads and displays the app name", async ({ page }) => {

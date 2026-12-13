@@ -96,7 +96,7 @@ jobs:
                   fi
                 done
                 if [ "$skip" = true ]; then
-                  ((skipped_count++))
+                  skipped_count=$((skipped_count + 1))
                   continue
                 fi
 
