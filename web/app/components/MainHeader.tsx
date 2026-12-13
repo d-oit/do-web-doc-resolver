@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { APP_VERSION } from "@/lib/version";
 
 interface MainHeaderProps {
   setMobileMenuOpen(open: boolean): void;
@@ -29,6 +30,13 @@ export function MainHeader(props: MainHeaderProps) {
           </svg>
         </button>
         <span className="text-[11px] text-text-muted">do-web-doc-resolver</span>
+        <span
+          className="text-[10px] text-text-dim border border-border-muted px-1 leading-4"
+          data-testid="app-version"
+          title={`do-web-doc-resolver v${APP_VERSION}`}
+        >
+          v{APP_VERSION}
+        </span>
       </div>
       <div className="flex items-center gap-2">
         <button
