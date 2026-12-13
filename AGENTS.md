@@ -110,8 +110,16 @@ Detailed reference material in `agents-docs/`:
   full verification (selector: `scripts/harness_select.py`)
 - **Full gate (release/CI)**: `./scripts/verify.sh --full` — same `verification`
   set the `Do Harness` CI job runs; `./scripts/quality_gate.sh` is a thin alias
-- **Install**: `curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/v0.8.0/scripts/install.sh | sh -s -- --version v0.8.0`
+- **Install**: `curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/v0.11.0/scripts/install.sh | sh -s -- --version v0.11.0`
 - **Diagnostics**: `do-harness doctor`; evidence status: `do-harness status --set verification`
+- **CLI in the loop**: `do-harness explain --set verification --changed`
+  (what this change selects) → `do-harness verify --set feedback --changed`
+  (fast loop) → `do-harness lint` (AGENTS/skills vs contract) →
+  `./scripts/verify.sh --full` (gate). `do-harness ci-explain`, `metrics`,
+  and `report` explain CI results.
+- **Skills**: `do-harness skills suggest --query "<task>"` ranks
+  `.agents/skills/` by metadata; read the matched `SKILL.md` before starting.
+  `do-harness migrate --diff` previews `do-harness.toml` schema changes.
 
 ### Test Commands
 
