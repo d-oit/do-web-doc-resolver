@@ -2,7 +2,7 @@
 name: do-harness
 description: Run and troubleshoot the repository's native do-harness verification contract for Python, Rust CLI, Web/UI, and cross-cutting checks.
 license: MIT
-compatibility: do-harness v0.8.0, Python 3.11+, Rust 1.85+, Node 22+
+compatibility: do-harness v0.11.0, Python 3.11+, Rust 1.85+, Node 22+
 allowed-tools: Bash(do-harness:*) Bash(./scripts/verify.sh:*) Read
 metadata:
   author: d-oit
@@ -22,8 +22,8 @@ repository no longer ships a Python harness runner.
 Use the tested release, never floating `main`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/v0.8.0/scripts/install.sh \
-  | sh -s -- --version v0.8.0
+curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/v0.11.0/scripts/install.sh \
+  | sh -s -- --version v0.11.0
 ```
 
 The installer verifies the release `checksums.txt` and installs to
@@ -78,6 +78,37 @@ configured fix command.
 
 `./scripts/quality_gate.sh` is a thin compatibility alias of
 `./scripts/verify.sh --full`, not a second authority.
+
+## CLI and Skills in the Coding Workflow
+
+The compiled CLI is part of the normal edit loop, not only the final gate.
+Use it in this order:
+
+1. **Orient** - `do-harness doctor` (binary, hooks, state DB) and
+   `do-harness list` / `do-harness explain --set verification --changed` to
+   see exactly which sensors the current change selects.
+2. **Pick the skill** - `do-harness skills suggest --query "<task>"` ranks
+   the checked-in skills in `.agents/skills/` by metadata. Read the matched
+   `SKILL.md` before starting; `do-harness skills drift` reports manifest
+   skills whose pinned digest no longer matches.
+3. **Fast loop** - `do-harness verify --set feedback --changed` while
+   iterating; `do-harness loc --strict --dir scripts --dir web --dir cli`
+   measures the 500-line invariant for this layout (tests are exempt in
+   `scripts/check_file_size.py`), and `do-harness split` extracts an
+   oversized item.
+4. **Guide lint** - `do-harness lint` checks `AGENTS.md` and the skills
+   against the configured sensors, so workflow docs cannot drift from the
+   contract.
+5. **Full gate** - `./scripts/verify.sh --full` (or
+   `do-harness verify --set verification --strict --format json
+   --evidence .do-harness/evidence.json`) before a PR.
+6. **Explain failures** - `do-harness ci-explain` for CI runs,
+   `do-harness metrics` / `do-harness report` for trends, and
+   `do-harness learn` to draft skill updates from sensors that keep firing
+   (it never applies them).
+
+`do-harness migrate --diff` previews schema changes to `do-harness.toml`;
+`--write` applies them.
 
 ## Configuration Contract
 
@@ -162,7 +193,7 @@ so a missing runner tool fails instead of recording a SKIP.
 2. A deliberately broken temporary fixture must exit non-zero.
 3. A missing signal set must exit non-zero rather than pass vacuously.
 
-CI installs v0.8.0 in the dedicated harness job and sets
+CI installs v0.11.0 in the dedicated harness job and sets
 `DO_HARNESS_REQUIRED=1`; ordinary unit-test jobs skip the real-CLI checks.
 
 ## Fallback

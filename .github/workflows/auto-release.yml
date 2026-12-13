@@ -171,12 +171,12 @@ jobs:
           git push --force-with-lease origin "HEAD:refs/heads/${branch}"
           body="$(mktemp)"
           {
-            printf 'Automated release preparation for `v%s` (bump: **%s**).\n\n' \
+            printf "Automated release preparation for \`v%s\` (bump: **%s**).\n\n" \
               "$version" "${{ steps.derive.outputs.bump }}"
-            printf 'Derived from %s release-worthy commits (%s total) since `%s`.\n\n' \
+            printf "Derived from %s release-worthy commits (%s total) since \`%s\`.\n\n" \
               "${{ steps.derive.outputs.release_worthy }}" \
               "${{ steps.derive.outputs.commits }}" "${{ steps.derive.outputs.basis }}"
-            printf 'Merging hands off to `ship`, which tags `v%s` and starts the release.\n' "$version"
+            printf "Merging hands off to \`ship\`, which tags \`v%s\` and starts the release.\n" "$version"
           } >"$body"
           number="$(gh pr list --head "$branch" --state open \
             --json number --jq '.[0].number // empty')"
