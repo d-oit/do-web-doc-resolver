@@ -1,3 +1,9 @@
+## [0.5.0] - 2026-12-11
+
+### Added
+
+- run the ADR-019 scrim benchmark gate (#773)
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
