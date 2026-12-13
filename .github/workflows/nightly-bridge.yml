@@ -80,7 +80,8 @@ jobs:
             echo "::warning::Integration tests failed on attempt $attempt/3; retrying in 5s"
             sleep 5
           done
-          echo "::warning::Live integration tests failed after 3 attempts (likely provider rate limiting); continuing — tracked by monitor-providers (issue #742)"
+          msg="Live integration tests failed after 3 attempts (likely provider rate limiting)"
+          echo "::warning::${msg}; continuing — tracked by monitor-providers (issue #742)"
           exit 1
         env:
           EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
