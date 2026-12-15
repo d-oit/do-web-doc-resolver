@@ -33,6 +33,15 @@ mod semantic_cache_tests {
         )]
     }
 
+    fn result_with(url: &str, content: &str) -> Vec<ResolvedResult> {
+        vec![ResolvedResult::new(
+            url,
+            Some(content.to_string()),
+            "jina",
+            1.0,
+        )]
+    }
+
     #[tokio::test]
     async fn test_store_and_load() {
         let (cache, _temp_dir) = create_test_cache().await;
@@ -152,17 +161,15 @@ mod semantic_cache_tests {
     async fn test_query_provider() {
         let (cache, _temp_dir) = create_test_cache().await;
 
-        // Store with provider prefix
         let query = "rust async";
         let provider = "exa_mcp";
-        let key = format!("{provider}:{query}");
         let results = create_test_result(provider, "Exa MCP result");
         cache
-            .store(&key, &results, provider)
+            .store(query, &results, provider)
             .await
             .expect("Failed to store");
 
-        // Query with provider should hit
+        // A provider-scoped lookup uses the stored query key and checks metadata.
         let loaded = cache
             .query_provider(query, provider)
             .await
@@ -170,6 +177,15 @@ mod semantic_cache_tests {
         assert!(
             loaded.is_some(),
             "Expected cache hit for provider-specific query"
+        );
+
+        let other_provider = cache
+            .query_provider(query, "jina")
+            .await
+            .expect("Failed to query_provider for another provider");
+        assert!(
+            other_provider.is_none(),
+            "Expected cache miss for another provider"
         );
     }
 
@@ -180,5 +196,114 @@ mod semantic_cache_tests {
         let stats = cache.stats().await.expect("Failed to get stats");
         assert_eq!(stats.path, _temp_dir.path().to_str().unwrap());
         // Note: entries count may not be available in current API
+    }
+
+    // Issue #782: distinct URLs must stay separate in the semantic cache.
+
+    #[tokio::test]
+    async fn test_distinct_urls_do_not_collide() {
+        let (cache, _temp_dir) = create_test_cache().await;
+
+        let first = "https://example.org/a/b";
+        let second = "https://example.org/b/a";
+
+        cache
+            .store(first, &result_with(first, "first page"), "jina")
+            .await
+            .expect("Failed to store first URL");
+
+        let wrong = cache
+            .query_url(second)
+            .await
+            .expect("Failed to query second URL");
+        assert!(wrong.is_none(), "second URL must not read the first page");
+
+        cache
+            .store(second, &result_with(second, "second page"), "jina")
+            .await
+            .expect("Failed to store second URL");
+
+        let first_hit = cache
+            .query_url(first)
+            .await
+            .expect("Failed to query first URL")
+            .expect("Expected first URL hit");
+        assert_eq!(first_hit.content.as_deref(), Some("first page"));
+
+        let second_hit = cache
+            .query_url(second)
+            .await
+            .expect("Failed to query second URL")
+            .expect("Expected second URL hit");
+        assert_eq!(second_hit.content.as_deref(), Some("second page"));
+    }
+
+    #[tokio::test]
+    async fn test_url_identity_edges() {
+        let (cache, _temp_dir) = create_test_cache().await;
+
+        let pairs = [
+            (
+                "https://example.org/Docs/Guide",
+                "https://example.org/docs/guide",
+            ),
+            (
+                "https://example.org/page?version=1",
+                "https://example.org/page?version=2",
+            ),
+            ("http://example.org/page", "https://example.org/page"),
+        ];
+
+        for (index, (first, second)) in pairs.iter().enumerate() {
+            let first_content = format!("first {index}");
+            let second_content = format!("second {index}");
+
+            cache
+                .store(first, &result_with(first, &first_content), "jina")
+                .await
+                .expect("Failed to store first URL");
+
+            let wrong = cache
+                .query_url(second)
+                .await
+                .expect("Failed to query second URL");
+            assert!(wrong.is_none(), "{second} must not read {first}");
+
+            cache
+                .store(second, &result_with(second, &second_content), "jina")
+                .await
+                .expect("Failed to store second URL");
+
+            let first_hit = cache
+                .query_url(first)
+                .await
+                .expect("Failed to query first URL")
+                .expect("Expected first URL hit");
+            assert_eq!(first_hit.content.as_deref(), Some(first_content.as_str()));
+
+            let second_hit = cache
+                .query_url(second)
+                .await
+                .expect("Failed to query second URL")
+                .expect("Expected second URL hit");
+            assert_eq!(second_hit.content.as_deref(), Some(second_content.as_str()));
+        }
+    }
+
+    #[tokio::test]
+    async fn test_host_case_is_normalized() {
+        let (cache, _temp_dir) = create_test_cache().await;
+
+        let url = "https://Example.org/Page";
+        cache
+            .store(url, &result_with(url, "host page"), "jina")
+            .await
+            .expect("Failed to store URL");
+
+        let hit = cache
+            .query_url("https://example.org/Page")
+            .await
+            .expect("Failed to query URL");
+        assert!(hit.is_some(), "host case must not change URL identity");
     }
 }
