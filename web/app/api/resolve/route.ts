@@ -18,6 +18,59 @@ export const maxDuration = 60;
 
 const DEFAULT_MAX_CHARS = parseInt(process.env.WEB_RESOLVER_MAX_CHARS || "8000");
 
+interface CachedResolution {
+  markdown: string;
+  provider: string;
+  quality: QualityScore;
+}
+
+function isCachedResolution(value: unknown): value is CachedResolution {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.markdown === "string" &&
+    typeof record.provider === "string" &&
+    !!record.quality &&
+    typeof record.quality === "object"
+  );
+}
+
+function withEnvKeys(keys: ProviderKeys): ProviderKeys {
+  const merged: ProviderKeys = { ...keys };
+  if (!merged.EXA_API_KEY && process.env.EXA_API_KEY) merged.EXA_API_KEY = process.env.EXA_API_KEY;
+  if (!merged.SERPER_API_KEY && process.env.SERPER_API_KEY) merged.SERPER_API_KEY = process.env.SERPER_API_KEY;
+  if (!merged.TAVILY_API_KEY && process.env.TAVILY_API_KEY) merged.TAVILY_API_KEY = process.env.TAVILY_API_KEY;
+  if (!merged.FIRECRAWL_API_KEY && process.env.FIRECRAWL_API_KEY) merged.FIRECRAWL_API_KEY = process.env.FIRECRAWL_API_KEY;
+  if (!merged.MISTRAL_API_KEY && process.env.MISTRAL_API_KEY) merged.MISTRAL_API_KEY = process.env.MISTRAL_API_KEY;
+  return merged;
+}
+
+function readString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
+}
+
+function extractUserKeys(body: unknown): ProviderKeys {
+  const bodyRecord = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const keys: ProviderKeys = {};
+
+  const serper = readString(bodyRecord.serper_api_key);
+  if (serper) keys.SERPER_API_KEY = serper;
+  const tavily = readString(bodyRecord.tavily_api_key);
+  if (tavily) keys.TAVILY_API_KEY = tavily;
+  const exa = readString(bodyRecord.exa_api_key);
+  if (exa) keys.EXA_API_KEY = exa;
+  const firecrawl = readString(bodyRecord.firecrawl_api_key);
+  if (firecrawl) keys.FIRECRAWL_API_KEY = firecrawl;
+  const mistral = readString(bodyRecord.mistral_api_key);
+  if (mistral) keys.MISTRAL_API_KEY = mistral;
+
+  return keys;
+}
+
+function hasCallerSuppliedKeys(keys: ProviderKeys): boolean {
+  return Object.values(keys).some((value) => typeof value === "string" && value.length > 0);
+}
+
 function retryAfterSeconds(resetAt: number): string {
   return String(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)));
 }
@@ -33,22 +86,17 @@ async function runQueryProvider(
   log: Logger,
   maxChars: number
 ): Promise<string | null> {
+  const mergedKeys = withEnvKeys(keys);
+
   // Special case: exa_mcp_mistral combo not in shared map
   if (provider === "exa_mcp_mistral") {
-    return searchViaExaMcpWithMistral(query, keys.MISTRAL_API_KEY || process.env.MISTRAL_API_KEY || "", log, maxChars);
+    return searchViaExaMcpWithMistral(query, mergedKeys.MISTRAL_API_KEY || "", log, maxChars);
   }
   // Validate provider against allowlist before dynamic dispatch
   const allowedProviders = ["exa_mcp", "exa", "serper", "tavily", "duckduckgo", "mistral_websearch"];
   if (!allowedProviders.includes(provider)) return null;
   const fn = queryProviders[provider];
   if (!fn) return null;
-  // Merge process.env fallbacks into keys
-  const mergedKeys: ProviderKeys = { ...keys };
-  if (!mergedKeys.EXA_API_KEY && process.env.EXA_API_KEY) mergedKeys.EXA_API_KEY = process.env.EXA_API_KEY;
-  if (!mergedKeys.SERPER_API_KEY && process.env.SERPER_API_KEY) mergedKeys.SERPER_API_KEY = process.env.SERPER_API_KEY;
-  if (!mergedKeys.TAVILY_API_KEY && process.env.TAVILY_API_KEY) mergedKeys.TAVILY_API_KEY = process.env.TAVILY_API_KEY;
-  if (!mergedKeys.FIRECRAWL_API_KEY && process.env.FIRECRAWL_API_KEY) mergedKeys.FIRECRAWL_API_KEY = process.env.FIRECRAWL_API_KEY;
-  if (!mergedKeys.MISTRAL_API_KEY && process.env.MISTRAL_API_KEY) mergedKeys.MISTRAL_API_KEY = process.env.MISTRAL_API_KEY;
   return fn(query, mergedKeys, log, maxChars);
 }
 
@@ -65,14 +113,7 @@ async function runUrlProvider(
   if (!allowedProviders.includes(provider)) return null;
   const fn = urlProviders[provider];
   if (!fn) return null;
-  // Merge process.env fallbacks into keys
-  const mergedKeys: ProviderKeys = { ...keys };
-  if (!mergedKeys.EXA_API_KEY && process.env.EXA_API_KEY) mergedKeys.EXA_API_KEY = process.env.EXA_API_KEY;
-  if (!mergedKeys.SERPER_API_KEY && process.env.SERPER_API_KEY) mergedKeys.SERPER_API_KEY = process.env.SERPER_API_KEY;
-  if (!mergedKeys.TAVILY_API_KEY && process.env.TAVILY_API_KEY) mergedKeys.TAVILY_API_KEY = process.env.TAVILY_API_KEY;
-  if (!mergedKeys.FIRECRAWL_API_KEY && process.env.FIRECRAWL_API_KEY) mergedKeys.FIRECRAWL_API_KEY = process.env.FIRECRAWL_API_KEY;
-  if (!mergedKeys.MISTRAL_API_KEY && process.env.MISTRAL_API_KEY) mergedKeys.MISTRAL_API_KEY = process.env.MISTRAL_API_KEY;
-  return fn(url, mergedKeys, log, maxChars);
+  return fn(url, withEnvKeys(keys), log, maxChars);
 }
 
 // Run providers sequentially with budget and circuit breaker
@@ -157,11 +198,10 @@ async function resolveUrl(
   keys: ProviderKeys,
   maxChars: number,
   budget: ResolutionBudget,
-  log: Logger
+  log: Logger,
+  providerOrder: string[]
 ): Promise<string> {
-  const order = planProviderOrder({ isUrl: true, jsHeavy: detectJsHeavy(url) });
-
-  for (const name of order) {
+  for (const name of providerOrder) {
     const paid = isPaidProvider(name);
     if (!budget.canTry(paid)) break;
     if (circuitBreakers.isOpen(name)) continue;
@@ -189,10 +229,10 @@ async function resolveQuery(
   keys: ProviderKeys,
   maxChars: number,
   budget: ResolutionBudget,
-  log: Logger
+  log: Logger,
+  providerOrder: string[]
 ): Promise<string> {
-  const order = planProviderOrder({ isUrl: false, keys });
-  const result = await runProvidersSequential(query, keys, order, maxChars, budget, log);
+  const result = await runProvidersSequential(query, keys, providerOrder, maxChars, budget, log);
   return result.content;
 }
 
@@ -287,69 +327,109 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Check cache first
-    if (!skipCache) {
-      const cached = await cache.get(rawInput, source);
-      if (cached) {
-        return NextResponse.json({ ...(cached as object), cache_hit: true });
-      }
-    }
+    // Extract caller keys before the cache lookup: a request that carries
+    // credentials must never read or write the shared cache. The keys are
+    // never part of the descriptor, so they cannot leak into keys or logs.
+    const userKeys = extractUserKeys(body);
+    const effectiveKeys = withEnvKeys(userKeys);
+    const callerSuppliedKeys = hasCallerSuppliedKeys(userKeys);
 
+    // Resolve the effective provider order once. The cache descriptor and the
+    // execution path must use the same order, or a hit could return content
+    // from a provider the caller did not request.
+    const normalizedProviders = urlMode ? [] : normalizeQueryProviders(providers, effectiveKeys);
+    const providerOrder = urlMode
+      ? planProviderOrder({ isUrl: true, jsHeavy: detectJsHeavy(rawInput) })
+      : normalizedProviders.length > 0
+        ? normalizedProviders
+        : planProviderOrder({ isUrl: false, keys: effectiveKeys });
+
+    const descriptor = cache.createResolutionDescriptor({
+      sessionId: session.sessionId,
+      input: rawInput,
+      mode: source,
+      providers: providerOrder,
+      profile,
+      deepResearch,
+      maxChars,
+    });
+
+    // The budget belongs to this request, not to the cached result. A hit
+    // therefore reports zero new attempts instead of replaying the original
+    // execution counters.
     const budget = new ResolutionBudget(profile);
 
-    // Extract optional user-provided API keys from request body
-    const bodyRecord = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-    const userKeys: ProviderKeys = {};
-    if (typeof bodyRecord.serper_api_key === "string") userKeys.SERPER_API_KEY = bodyRecord.serper_api_key;
-    if (typeof bodyRecord.tavily_api_key === "string") userKeys.TAVILY_API_KEY = bodyRecord.tavily_api_key;
-    if (typeof bodyRecord.exa_api_key === "string") userKeys.EXA_API_KEY = bodyRecord.exa_api_key;
-    if (typeof bodyRecord.firecrawl_api_key === "string") userKeys.FIRECRAWL_API_KEY = bodyRecord.firecrawl_api_key;
-    if (typeof bodyRecord.mistral_api_key === "string") userKeys.MISTRAL_API_KEY = bodyRecord.mistral_api_key;
+    // skipCache means "refresh": bypass the read, still write the fresh
+    // result. Caller-supplied credentials bypass both directions because no
+    // explicit isolation option exists.
+    const cacheReadEnabled = !callerSuppliedKeys && !skipCache;
+    const cacheWriteEnabled = !callerSuppliedKeys;
+
+    if (cacheReadEnabled) {
+      const cached = await cache.get(descriptor);
+      if (isCachedResolution(cached)) {
+        const markdown = cached.markdown.slice(0, maxChars);
+        return applySessionCookie(
+          NextResponse.json({
+            markdown,
+            provider: cached.provider,
+            quality: cached.quality,
+            budget: budget.getState(),
+            cache_hit: true,
+          }),
+          session
+        );
+      }
+    }
 
     let markdown: string;
     let provider: string;
 
     if (urlMode) {
-      markdown = await resolveUrl(rawInput, userKeys, maxChars, budget, log);
+      markdown = await resolveUrl(rawInput, effectiveKeys, maxChars, budget, log, providerOrder);
       provider = "cascade";
+    } else if (normalizedProviders.length === 0) {
+      markdown = await resolveQuery(rawInput, effectiveKeys, maxChars, budget, log, providerOrder);
+      provider = "cascade";
+    } else if (deepResearch) {
+      const res = await runProvidersParallel(rawInput, effectiveKeys, providerOrder, maxChars, budget, log);
+      markdown = res.content;
+      provider = res.provider;
     } else {
-      const normalizedProviders = normalizeQueryProviders(providers, userKeys);
-
-      if (normalizedProviders.length === 0) {
-        markdown = await resolveQuery(rawInput, userKeys, maxChars, budget, log);
-        provider = "cascade";
-      } else if (deepResearch) {
-        const res = await runProvidersParallel(rawInput, userKeys, normalizedProviders, maxChars, budget, log);
-        markdown = res.content;
-        provider = res.provider;
-      } else {
-        const res = await runProvidersSequential(rawInput, userKeys, normalizedProviders, maxChars, budget, log);
-        markdown = res.content;
-        provider = res.provider;
-      }
+      const res = await runProvidersSequential(rawInput, effectiveKeys, providerOrder, maxChars, budget, log);
+      markdown = res.content;
+      provider = res.provider;
     }
+
+    // Enforce the requested output limit for every mode, including parallel
+    // fan-out where each provider already truncated but the combined result
+    // can exceed the limit.
+    const finalMarkdown = markdown.slice(0, maxChars);
 
     // Match the Python cascade: score against the query for query mode;
     // a plain URL resolve has no relevance context to score against.
-    const quality: QualityScore = scoreContent(markdown, undefined, urlMode ? undefined : rawInput);
+    const quality: QualityScore = scoreContent(finalMarkdown, undefined, urlMode ? undefined : rawInput);
     const budgetState = budget.getState();
 
     const response = {
-      markdown,
+      markdown: finalMarkdown,
       provider,
       quality,
       budget: budgetState,
       cache_hit: false,
     };
 
-    // Store successful result in cache
-    await cache.set(rawInput, source, { markdown, provider, quality, budget: budgetState });
+    // Store provenance only. Budget counters describe this execution, not the
+    // cached result, so they must not be replayed on a later hit.
+    if (cacheWriteEnabled) {
+      await cache.set(descriptor, { markdown: finalMarkdown, provider, quality });
+    }
 
     // Auto-save as a record in the caller's session partition
     saveRecord(session.sessionId, {
       query: rawInput,
       url: urlMode ? rawInput : null,
-      content: markdown,
+      content: finalMarkdown,
       source: provider,
       score: quality.score,
     });

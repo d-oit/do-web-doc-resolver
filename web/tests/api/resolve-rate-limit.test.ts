@@ -16,6 +16,10 @@ vi.mock("../../lib/rate-limit", () => ({
 }));
 
 vi.mock("../../lib/cache", () => ({
+  createResolutionDescriptor: vi.fn((descriptor: Record<string, unknown>) => ({
+    version: 1,
+    ...descriptor,
+  })),
   get: vi.fn().mockResolvedValue(null),
   set: vi.fn().mockResolvedValue(undefined),
 }));
