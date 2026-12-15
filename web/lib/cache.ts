@@ -54,6 +54,8 @@ export function createResolutionDescriptor(
 interface CacheEntry {
   result: unknown;
   expiresAt: number;
+  /** Verified session that owns this entry; absent for legacy generic keys. */
+  sessionId?: string;
 }
 
 interface CacheStats {
@@ -136,7 +138,7 @@ function readKey(key: string): unknown | null {
   return entry.result;
 }
 
-function writeKey(key: string, result: unknown, ttlMs: number): void {
+function writeKey(key: string, result: unknown, ttlMs: number, sessionId?: string): void {
   // Check if we need to evict
   if (store.size >= config.maxSize && !store.has(key)) {
     // Evict 10% of entries
@@ -144,7 +146,11 @@ function writeKey(key: string, result: unknown, ttlMs: number): void {
     evictLRU(evictCount);
   }
 
-  store.set(key, { result, expiresAt: Date.now() + ttlMs });
+  store.set(key, {
+    result,
+    expiresAt: Date.now() + ttlMs,
+    ...(sessionId !== undefined ? { sessionId } : {}),
+  });
   touchKey(key);
 }
 
@@ -185,6 +191,7 @@ export async function set(
   let key: string;
   let result: unknown;
   let ttl: number;
+  let sessionId: string | undefined;
 
   if (typeof descriptorOrInput === "string") {
     key = await makeLegacyKey(
@@ -197,9 +204,10 @@ export async function set(
     key = await makeDescriptorKey(descriptorOrInput);
     result = sourceOrResult;
     ttl = typeof resultOrTtl === "number" ? resultOrTtl : config.defaultTtlMs;
+    sessionId = descriptorOrInput.sessionId;
   }
 
-  writeKey(key, result, ttl);
+  writeKey(key, result, ttl, sessionId);
 }
 
 export function clear(): void {
@@ -207,6 +215,27 @@ export function clear(): void {
   accessOrder = [];
   hits = 0;
   misses = 0;
+}
+
+/**
+ * Remove only the cached resolutions owned by one verified session.
+ * Generic legacy entries have no session owner and are left untouched.
+ * Returns the number of removed entries.
+ */
+export function clearSession(sessionId: string): number {
+  if (!sessionId) return 0;
+
+  let removed = 0;
+  for (const [key, entry] of store) {
+    if (entry.sessionId === sessionId) {
+      store.delete(key);
+      removed++;
+    }
+  }
+  if (removed > 0) {
+    accessOrder = accessOrder.filter((key) => store.has(key));
+  }
+  return removed;
 }
 
 export function stats(): CacheStats {

@@ -3,6 +3,7 @@ import {
   CACHE_DESCRIPTOR_VERSION,
   ResolutionCacheDescriptor,
   clear,
+  clearSession,
   configure,
   createResolutionDescriptor,
   get,
@@ -96,6 +97,97 @@ describe("cache", () => {
       const s = stats();
       expect(s.hits).toBe(0);
       expect(s.misses).toBe(0);
+    });
+  });
+
+  describe("clearSession", () => {
+    function descriptorFor(sessionId: string, input: string): ResolutionCacheDescriptor {
+      return createResolutionDescriptor({
+        sessionId,
+        input,
+        mode: "query",
+        providers: ["serper"],
+        profile: "balanced",
+        deepResearch: false,
+        maxChars: 500,
+      });
+    }
+
+    it("removes only the requested session's entries", async () => {
+      const first = descriptorFor("session-a", "first query");
+      const second = descriptorFor("session-a", "second query");
+      const other = descriptorFor("session-b", "first query");
+
+      await set(first, { markdown: "first" });
+      await set(second, { markdown: "second" });
+      await set(other, { markdown: "other" });
+
+      expect(clearSession("session-a")).toBe(2);
+      expect(await get(first)).toBeNull();
+      expect(await get(second)).toBeNull();
+      expect(await get(other)).toEqual({ markdown: "other" });
+      expect(size()).toBe(1);
+    });
+
+    it("leaves legacy unscoped entries in place", async () => {
+      await set("legacy-input", "query", { markdown: "legacy" });
+      await set(descriptorFor("session-a", "scoped query"), { markdown: "scoped" });
+
+      expect(clearSession("session-a")).toBe(1);
+      expect(await get("legacy-input", "query")).toEqual({ markdown: "legacy" });
+      expect(size()).toBe(1);
+    });
+
+    it("returns zero when the session has no entries", async () => {
+      await set(descriptorFor("session-a", "scoped query"), { markdown: "scoped" });
+
+      expect(clearSession("session-b")).toBe(0);
+      expect(size()).toBe(1);
+    });
+
+    it("returns zero for an empty session id", async () => {
+      await set(descriptorFor("session-a", "scoped query"), { markdown: "scoped" });
+
+      expect(clearSession("")).toBe(0);
+      expect(size()).toBe(1);
+    });
+
+    it("keeps LRU order after clearing a session", async () => {
+      configure({ maxSize: 3 });
+      const first = descriptorFor("session-a", "first query");
+      const second = descriptorFor("session-a", "second query");
+      const oldest = descriptorFor("session-b", "oldest query");
+
+      await set(first, { markdown: "first" });
+      await set(second, { markdown: "second" });
+      await set(oldest, { markdown: "oldest" });
+
+      expect(clearSession("session-a")).toBe(2);
+      expect(size()).toBe(1);
+
+      await set(descriptorFor("session-b", "second query"), { markdown: "second" });
+      await set(descriptorFor("session-b", "third query"), { markdown: "third" });
+      await set(descriptorFor("session-b", "fourth query"), { markdown: "fourth" });
+
+      expect(size()).toBe(3);
+      expect(await get(oldest)).toBeNull();
+      expect(await get(descriptorFor("session-b", "fourth query"))).toEqual({
+        markdown: "fourth",
+      });
+    });
+
+    it("does not reset global hit and miss counters", async () => {
+      const scoped = descriptorFor("session-a", "scoped query");
+      await set(scoped, { markdown: "scoped" });
+      await get(scoped); // hit
+      await get(descriptorFor("session-b", "missing query")); // miss
+      const before = stats();
+
+      clearSession("session-a");
+
+      const after = stats();
+      expect(after.hits).toBe(before.hits);
+      expect(after.misses).toBe(before.misses);
     });
   });
 });

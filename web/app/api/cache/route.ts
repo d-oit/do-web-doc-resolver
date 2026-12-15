@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { stats, clear } from "@/lib/cache";
+import { stats, clearSession } from "@/lib/cache";
 import { SESSION_COOKIE, applySessionCookie, resolveSession, verifySessionToken } from "@/lib/session";
 
 /**
- * The cache is process-local shared state, so clearing it affects every user
- * served by this instance. DELETE therefore requires a verified, server-signed
- * session (see lib/session) — not mere cookie presence.
+ * Resolution cache entries are owned by the verified session that wrote them.
+ * DELETE clears only the caller's entries, so one session cannot clear another
+ * session's cached resolutions. A verified, server-signed session is required
+ * (see lib/session) — not mere cookie presence.
  */
 export async function GET() {
   return NextResponse.json(stats());
@@ -21,6 +22,6 @@ export async function DELETE(request: NextRequest) {
   }
 
   const session = resolveSession(request);
-  clear();
+  clearSession(session.sessionId);
   return applySessionCookie(NextResponse.json({ ok: true }), session);
 }

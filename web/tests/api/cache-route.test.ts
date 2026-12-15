@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 
 vi.mock("../../lib/cache", () => ({
   stats: vi.fn().mockReturnValue({ entries: 0 }),
-  clear: vi.fn(),
+  clearSession: vi.fn().mockReturnValue(1),
 }));
 
 import { DELETE, GET } from "../../app/api/cache/route";
@@ -22,8 +22,8 @@ describe("/api/cache route", () => {
     expect(cache.stats).toHaveBeenCalledTimes(1);
   });
 
-  it("clears the cache for a verified session", async () => {
-    const { token } = createSessionToken();
+  it("clears only the verified session's cache entries", async () => {
+    const { token, sessionId } = createSessionToken();
     const request = new NextRequest("http://localhost/api/cache", {
       method: "DELETE",
       headers: { cookie: `${SESSION_COOKIE}=${token}` },
@@ -32,7 +32,8 @@ describe("/api/cache route", () => {
     const response = await DELETE(request);
 
     expect(response.status).toBe(200);
-    expect(cache.clear).toHaveBeenCalledTimes(1);
+    expect(cache.clearSession).toHaveBeenCalledTimes(1);
+    expect(cache.clearSession).toHaveBeenCalledWith(sessionId);
 
     const setCookie = response.cookies.get(SESSION_COOKIE);
     expect(setCookie).toBeDefined();
@@ -47,7 +48,7 @@ describe("/api/cache route", () => {
     const response = await DELETE(request);
 
     expect(response.status).toBe(401);
-    expect(cache.clear).not.toHaveBeenCalled();
+    expect(cache.clearSession).not.toHaveBeenCalled();
   });
 
   it("rejects a forged-cookie DELETE with 401", async () => {
@@ -60,7 +61,7 @@ describe("/api/cache route", () => {
     const response = await DELETE(request);
 
     expect(response.status).toBe(401);
-    expect(cache.clear).not.toHaveBeenCalled();
+    expect(cache.clearSession).not.toHaveBeenCalled();
     expect(response.cookies.get(SESSION_COOKIE)).toBeUndefined();
   });
 });
