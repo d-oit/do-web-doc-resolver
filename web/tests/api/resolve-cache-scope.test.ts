@@ -37,6 +37,7 @@ import { buildCacheDescriptor } from "../../lib/resolve-cache";
 import { SESSION_COOKIE, createSessionToken } from "../../lib/session";
 import { isUrl, queryProviders } from "../../lib/resolvers/index";
 import * as rateLimit from "../../lib/rate-limit";
+import { save as saveRecord } from "../../lib/records";
 
 function postWith(
   sessionToken: string | undefined,
@@ -299,4 +300,32 @@ describe("POST /api/resolve cache scope", () => {
     expect(hit.body.budget.attempts).toBe(0);
     expect(duckduckgo).not.toHaveBeenCalled();
   });
+  it("limits fresh output before scoring, caching and saving so cache hits match", async () => {
+    const session = createSessionToken();
+    const oversized = "bounded content " + "x".repeat(1200);
+    const expectedMarkdown = oversized.slice(0, 500);
+    duckduckgo.mockResolvedValue(oversized);
+    const body = {
+      query: "bounded content",
+      profile: "free",
+      providers: ["duckduckgo"],
+      maxChars: 500,
+    };
+
+    const first = await resolve(session.token, body);
+    expect(first.body.cache_hit).toBe(false);
+    expect(first.body.markdown).toBe(expectedMarkdown);
+    expect(first.body.quality).toEqual(scoreContent(expectedMarkdown, undefined, "bounded content"));
+    expect(saveRecord).toHaveBeenLastCalledWith(
+      session.sessionId,
+      expect.objectContaining({ content: expectedMarkdown })
+    );
+
+    const hit = await resolve(session.token, body);
+    expect(hit.body.cache_hit).toBe(true);
+    expect(hit.body.markdown).toBe(expectedMarkdown);
+    expect(hit.body.quality).toEqual(first.body.quality);
+    expect(duckduckgo).toHaveBeenCalledTimes(1);
+  });
+
 });
