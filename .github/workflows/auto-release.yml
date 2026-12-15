@@ -53,6 +53,7 @@ jobs:
        github.event.workflow_run.conclusion == 'success') ||
       github.event_name == 'workflow_dispatch'
     permissions:
+      actions: write
       contents: write
       pull-requests: write
     steps:
@@ -188,6 +189,82 @@ jobs:
             gh pr edit "$number" --body-file "$body"
           fi
           rm -f "$body"
+
+      - name: Approve CI runs for the release pull request
+        if: >-
+          steps.derive.outputs.eligible == 'true' &&
+          steps.gate.outputs.gate_ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.derive.outputs.next }}
+        run: |
+          set -euo pipefail
+          # GITHUB_TOKEN-authored PRs get pull_request runs parked in
+          # action_required. Approve them for the bot release PR only.
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            printf 'not approving CI: %s is not a release version\n' "$VERSION"
+            exit 0
+          fi
+          owner="${GITHUB_REPOSITORY%%/*}"
+          ref="release/v${VERSION}"
+          pr="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${owner}:${ref}&per_page=100" \
+            --jq '.[0] // empty')"
+          if [ -z "$pr" ]; then
+            printf 'no open release pull request for %s; skipping CI approval\n' "$ref"
+            exit 0
+          fi
+
+          # Only same-repo (never fork) release/v* PRs to main by the bot pass.
+          if ! printf '%s' "$pr" | jq -e \
+            --arg repo "$GITHUB_REPOSITORY" --arg ref "$ref" '
+              .base.ref == "main"
+              and .head.ref == $ref
+              and .head.repo.full_name == $repo
+              and .head.repo.fork == false
+              and .user.login == "github-actions[bot]"
+            ' >/dev/null; then
+            printf 'not approving CI: PR for %s failed the bot release PR guard\n' "$ref"
+            exit 0
+          fi
+
+          head_sha="$(printf '%s' "$pr" | jq -r '.head.sha')"
+          approved=" "
+          for _ in 1 2 3 4 5 6 7 8; do
+            runs="$(gh api --paginate \
+              "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${head_sha}&event=pull_request&per_page=100" \
+              --jq '.workflow_runs[]
+                | select(.status == "action_required" or .conclusion == "action_required")
+                | [.id, .name, .head_sha, (.head_repository.full_name // ""), (.actor.login // "")] | @tsv')"
+            pending=0
+            while IFS=$'\t' read -r run_id run_name run_sha run_repo run_actor; do
+              [ -n "$run_id" ] || continue
+              case "$approved" in
+                *" ${run_id} "*) continue ;;
+              esac
+              if [ "$run_sha $run_repo $run_actor" != \
+                "$head_sha $GITHUB_REPOSITORY github-actions[bot]" ]; then
+                printf 'skipping run %s (%s): head sha, repo, or actor guard failed\n' \
+                  "$run_id" "$run_name"
+                continue
+              fi
+              pending=1
+              if ! gh api -X POST \
+                "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/approve" >/dev/null; then
+                printf 'failed to approve run %s (%s)\n' "$run_id" "$run_name" >&2
+                exit 1
+              fi
+              approved="${approved}${run_id} "
+              printf 'approved run %s (%s) for %s\n' "$run_id" "$run_name" "$head_sha"
+            done <<<"$runs"
+            if [ "$pending" -eq 0 ] && [ "$approved" != " " ]; then
+              break
+            fi
+            sleep 5
+          done
+          if [ "$approved" = " " ]; then
+            printf 'no pending pull_request runs to approve for %s\n' "$head_sha"
+          fi
 
       - name: Retire superseded release pull requests
         env:
