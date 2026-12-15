@@ -103,4 +103,5 @@ jobs:
           path: .do-harness/
           include-hidden-files: true
           if-no-files-found: error
+          overwrite: true
           retention-days: 14

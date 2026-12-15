@@ -124,6 +124,7 @@ jobs:
         with:
           name: ${{ matrix.asset_name }}
           path: dist/${{ matrix.asset_name }}
+          if-no-files-found: error
           retention-days: 7
 
   release:

@@ -177,6 +177,7 @@ jobs:
         with:
           name: coverage-report
           path: coverage.xml
+          if-no-files-found: error
           retention-days: 7
 
   rust-cli:
@@ -214,6 +215,7 @@ jobs:
         with:
           name: do-wdr-linux-x86_64
           path: cli/target/release/do-wdr
+          if-no-files-found: error
           retention-days: 7
 
   sample:
