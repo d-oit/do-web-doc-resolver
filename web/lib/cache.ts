@@ -1,6 +1,56 @@
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const DEFAULT_MAX_SIZE = 1000;
 
+/**
+ * Version for the resolution cache descriptor. Bump this when the descriptor
+ * shape or the meaning of a field changes, so entries written by an older
+ * build cannot satisfy a newer request.
+ */
+export const CACHE_DESCRIPTOR_VERSION = 1;
+
+export type ResolutionMode = "url" | "query";
+
+/**
+ * One descriptor describes every request input that can change a resolution
+ * result. Reads and writes must use the same descriptor.
+ *
+ * The descriptor deliberately excludes caller-supplied credentials: requests
+ * that carry keys bypass the shared cache instead of partitioning it by a
+ * secret. The cache key is a SHA-256 hash of the versioned JSON, so even the
+ * session id and input are not stored as plain text in the key.
+ */
+export interface ResolutionCacheDescriptor {
+  version: number;
+  sessionId: string;
+  input: string;
+  mode: ResolutionMode;
+  providers: string[];
+  profile: string;
+  deepResearch: boolean;
+  maxChars: number;
+}
+
+function canonicalDescriptor(
+  descriptor: ResolutionCacheDescriptor
+): ResolutionCacheDescriptor {
+  return {
+    version: descriptor.version,
+    sessionId: descriptor.sessionId,
+    input: descriptor.input,
+    mode: descriptor.mode,
+    providers: [...descriptor.providers],
+    profile: descriptor.profile,
+    deepResearch: descriptor.deepResearch,
+    maxChars: descriptor.maxChars,
+  };
+}
+
+export function createResolutionDescriptor(
+  descriptor: Omit<ResolutionCacheDescriptor, "version">
+): ResolutionCacheDescriptor {
+  return canonicalDescriptor({ ...descriptor, version: CACHE_DESCRIPTOR_VERSION });
+}
+
 interface CacheEntry {
   result: unknown;
   expiresAt: number;
@@ -28,12 +78,20 @@ let config: CacheConfig = {
   defaultTtlMs: DEFAULT_TTL_MS,
 };
 
-async function makeKey(input: string, source: string): Promise<string> {
-  const data = new TextEncoder().encode(`${input}::${source}`);
+async function makeKey(payload: string): Promise<string> {
+  const data = new TextEncoder().encode(payload);
   const hash = await crypto.subtle.digest("SHA-256", data);
   return Array.from(new Uint8Array(hash))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
+}
+
+async function makeDescriptorKey(descriptor: ResolutionCacheDescriptor): Promise<string> {
+  return makeKey(JSON.stringify(canonicalDescriptor(descriptor)));
+}
+
+async function makeLegacyKey(input: string, source: string): Promise<string> {
+  return makeKey(`${input}::${source}`);
 }
 
 function evictExpired(): void {
@@ -61,12 +119,7 @@ function touchKey(key: string): void {
   accessOrder.push(key);
 }
 
-export function configure(newConfig: Partial<CacheConfig>): void {
-  config = { ...config, ...newConfig };
-}
-
-export async function get(input: string, source: string): Promise<unknown | null> {
-  const key = await makeKey(input, source);
+function readKey(key: string): unknown | null {
   const entry = store.get(key);
   if (!entry) {
     misses++;
@@ -83,14 +136,7 @@ export async function get(input: string, source: string): Promise<unknown | null
   return entry.result;
 }
 
-export async function set(
-  input: string,
-  source: string,
-  result: unknown,
-  ttlMs: number = config.defaultTtlMs
-): Promise<void> {
-  const key = await makeKey(input, source);
-
+function writeKey(key: string, result: unknown, ttlMs: number): void {
   // Check if we need to evict
   if (store.size >= config.maxSize && !store.has(key)) {
     // Evict 10% of entries
@@ -100,6 +146,60 @@ export async function set(
 
   store.set(key, { result, expiresAt: Date.now() + ttlMs });
   touchKey(key);
+}
+
+export function configure(newConfig: Partial<CacheConfig>): void {
+  config = { ...config, ...newConfig };
+}
+
+/**
+ * Read a cached value.
+ *
+ * Pass a resolution descriptor for request-scoped entries, or the legacy
+ * `(input, source)` pair for generic entries. Both forms share the same LRU
+ * store and statistics.
+ */
+export async function get(
+  descriptorOrInput: ResolutionCacheDescriptor | string,
+  source?: string
+): Promise<unknown | null> {
+  const key =
+    typeof descriptorOrInput === "string"
+      ? await makeLegacyKey(descriptorOrInput, source ?? "")
+      : await makeDescriptorKey(descriptorOrInput);
+  return readKey(key);
+}
+
+/**
+ * Store a cached value.
+ *
+ * Pass a resolution descriptor for request-scoped entries, or the legacy
+ * `(input, source, result)` form for generic entries.
+ */
+export async function set(
+  descriptorOrInput: ResolutionCacheDescriptor | string,
+  sourceOrResult: unknown,
+  resultOrTtl?: unknown,
+  ttlMs?: number
+): Promise<void> {
+  let key: string;
+  let result: unknown;
+  let ttl: number;
+
+  if (typeof descriptorOrInput === "string") {
+    key = await makeLegacyKey(
+      descriptorOrInput,
+      typeof sourceOrResult === "string" ? sourceOrResult : ""
+    );
+    result = resultOrTtl;
+    ttl = ttlMs ?? config.defaultTtlMs;
+  } else {
+    key = await makeDescriptorKey(descriptorOrInput);
+    result = sourceOrResult;
+    ttl = typeof resultOrTtl === "number" ? resultOrTtl : config.defaultTtlMs;
+  }
+
+  writeKey(key, result, ttl);
 }
 
 export function clear(): void {

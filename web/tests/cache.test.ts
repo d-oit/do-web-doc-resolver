@@ -1,5 +1,15 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { get, set, clear, stats, configure, size } from "../lib/cache";
+import {
+  CACHE_DESCRIPTOR_VERSION,
+  ResolutionCacheDescriptor,
+  clear,
+  configure,
+  createResolutionDescriptor,
+  get,
+  set,
+  size,
+  stats,
+} from "../lib/cache";
 
 describe("cache", () => {
   beforeEach(() => {
@@ -87,5 +97,68 @@ describe("cache", () => {
       expect(s.hits).toBe(0);
       expect(s.misses).toBe(0);
     });
+  });
+});
+
+describe("resolution cache descriptors", () => {
+  const base: Omit<ResolutionCacheDescriptor, "version"> = {
+    sessionId: "session-a",
+    input: "cache scope query",
+    mode: "query",
+    providers: ["serper"],
+    profile: "balanced",
+    deepResearch: false,
+    maxChars: 500,
+  };
+
+  beforeEach(() => {
+    clear();
+  });
+
+  it("adds the current descriptor version", () => {
+    expect(createResolutionDescriptor(base).version).toBe(CACHE_DESCRIPTOR_VERSION);
+  });
+
+  it("hits only for the same descriptor", async () => {
+    const descriptor = createResolutionDescriptor(base);
+
+    await set(descriptor, { markdown: "result" });
+
+    expect(await get(descriptor)).toEqual({ markdown: "result" });
+  });
+
+  it("canonicalizes descriptor property order", async () => {
+    const descriptor = createResolutionDescriptor(base);
+    await set(descriptor, { markdown: "result" });
+
+    const reordered: ResolutionCacheDescriptor = {
+      maxChars: descriptor.maxChars,
+      deepResearch: descriptor.deepResearch,
+      profile: descriptor.profile,
+      providers: descriptor.providers,
+      mode: descriptor.mode,
+      input: descriptor.input,
+      sessionId: descriptor.sessionId,
+      version: descriptor.version,
+    };
+
+    expect(await get(reordered)).toEqual({ markdown: "result" });
+  });
+
+  const changes: Array<[string, Partial<Omit<ResolutionCacheDescriptor, "version">>]> = [
+    ["session", { sessionId: "session-b" }],
+    ["input", { input: "another query" }],
+    ["mode", { mode: "url" }],
+    ["providers", { providers: ["tavily"] }],
+    ["provider order", { providers: ["tavily", "serper"] }],
+    ["profile", { profile: "fast" }],
+    ["deep research", { deepResearch: true }],
+    ["max chars", { maxChars: 600 }],
+  ];
+
+  it.each(changes)("misses when %s changes", async (_label, change) => {
+    await set(createResolutionDescriptor(base), { markdown: "result" });
+
+    expect(await get(createResolutionDescriptor({ ...base, ...change }))).toBeNull();
   });
 });

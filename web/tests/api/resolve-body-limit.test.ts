@@ -21,6 +21,10 @@ vi.mock("../../lib/validation", () => ({
 }));
 
 vi.mock("../../lib/cache", () => ({
+  createResolutionDescriptor: vi.fn((descriptor: Record<string, unknown>) => ({
+    version: 1,
+    ...descriptor,
+  })),
   get: vi.fn().mockResolvedValue(null),
   set: vi.fn().mockResolvedValue(true),
 }));
