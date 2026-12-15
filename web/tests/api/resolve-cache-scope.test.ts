@@ -12,13 +12,13 @@ const providerState = vi.hoisted(() => ({
 }));
 
 vi.mock("../../lib/resolvers/index", () => {
-  const makeProvider = (name: string) =>
-    async (
+  function makeProvider(name: string) {
+    return async function provider(
       query: string,
       keys: { SERPER_API_KEY?: string },
       _log: unknown,
       maxChars: number
-    ): Promise<string | null> => {
+    ): Promise<string | null> {
       providerState.calls.push({
         provider: name,
         query,
@@ -28,9 +28,14 @@ vi.mock("../../lib/resolvers/index", () => {
       const base = providerState.content.get(name) ?? `${name} result for ${query}`;
       return keys.SERPER_API_KEY ? `${base} (caller key)` : base;
     };
+  }
+
+  function isUrl(input: string): boolean {
+    return /^https?:\/\//i.test(input.trim());
+  }
 
   return {
-    isUrl: (input: string) => /^https?:\/\//i.test(input.trim()),
+    isUrl,
     queryProviders: {
       serper: makeProvider("serper"),
       tavily: makeProvider("tavily"),

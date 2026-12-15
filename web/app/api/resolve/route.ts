@@ -45,23 +45,23 @@ function withEnvKeys(keys: ProviderKeys): ProviderKeys {
   return merged;
 }
 
+function readString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
+}
+
 function extractUserKeys(body: unknown): ProviderKeys {
   const bodyRecord = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const keys: ProviderKeys = {};
-  const read = (field: string): string | undefined => {
-    const value = bodyRecord[field];
-    return typeof value === "string" && value.trim().length > 0 ? value : undefined;
-  };
 
-  const serper = read("serper_api_key");
+  const serper = readString(bodyRecord.serper_api_key);
   if (serper) keys.SERPER_API_KEY = serper;
-  const tavily = read("tavily_api_key");
+  const tavily = readString(bodyRecord.tavily_api_key);
   if (tavily) keys.TAVILY_API_KEY = tavily;
-  const exa = read("exa_api_key");
+  const exa = readString(bodyRecord.exa_api_key);
   if (exa) keys.EXA_API_KEY = exa;
-  const firecrawl = read("firecrawl_api_key");
+  const firecrawl = readString(bodyRecord.firecrawl_api_key);
   if (firecrawl) keys.FIRECRAWL_API_KEY = firecrawl;
-  const mistral = read("mistral_api_key");
+  const mistral = readString(bodyRecord.mistral_api_key);
   if (mistral) keys.MISTRAL_API_KEY = mistral;
 
   return keys;
