@@ -142,6 +142,9 @@ impl Default for SemanticCacheConfig {
     }
 }
 
+#[cfg(test)]
+mod legacy_tests;
+mod lookup;
 mod normalize;
 mod ops;
 mod synthesis;

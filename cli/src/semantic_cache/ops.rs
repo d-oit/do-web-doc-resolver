@@ -18,8 +18,15 @@ static GLOBAL_ENCODER: OnceLock<TextEncoder> = OnceLock::new();
 impl SemanticCache {
     /// Internal normalization for cache keys and semantic comparison.
     /// Delegates to the shared helper so call sites stay unchanged.
+    #[cfg(feature = "semantic-cache")]
     pub(crate) fn normalize_text(text: &str, filter_stop_words: bool) -> String {
         super::normalize::normalize_text(text, filter_stop_words)
+    }
+
+    /// Versioned, type-separated cache key for an input.
+    #[cfg(feature = "semantic-cache")]
+    pub(crate) fn cache_key(text: &str) -> String {
+        super::normalize::cache_key(text)
     }
 
     #[cfg(feature = "semantic-cache")]
@@ -96,37 +103,70 @@ impl SemanticCache {
         &self,
         query: &str,
     ) -> StdResult<Option<Vec<ResolvedResult>>, ResolverError> {
+        self.query_scoped(query, None).await
+    }
+
+    /// Look up a query, optionally restricted to one provider.
+    ///
+    /// URL inputs use exact keys only. A similarity probe could return a
+    /// different page whose tokens sort the same (`/a/b` vs `/b/a`), which is a
+    /// wrong-answer bug rather than a cache miss.
+    #[cfg(feature = "semantic-cache")]
+    pub(super) async fn query_scoped(
+        &self,
+        query: &str,
+        provider: Option<&str>,
+    ) -> StdResult<Option<Vec<ResolvedResult>>, ResolverError> {
+        let key = Self::cache_key(query);
+        let kind = super::normalize::key_kind(&key);
         let normalized = Self::normalize_text(query, false);
 
-        if let Ok(Some(concept)) = self.framework.get_concept(&normalized).await {
-            tracing::info!("Semantic cache EXACT HIT for query='{}'", query);
-            self.hit_count
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-
-            if let (Some(provider_val), Some(ts_val)) = (
-                concept.metadata.get("provider"),
-                concept.metadata.get("timestamp"),
-            ) {
-                if let (Some(provider), Some(ts_str)) = (provider_val.as_str(), ts_val.as_str()) {
+        let is_current = |metadata: &HashMap<String, Value>, expected: &str| -> bool {
+            metadata.get("cache_version").and_then(|v| v.as_str()) == Some("2")
+                && metadata.get("kind").and_then(|v| v.as_str()) == Some(expected)
+        };
+        let is_expired = |metadata: &HashMap<String, Value>| -> bool {
+            if let (Some(provider_val), Some(ts_val)) =
+                (metadata.get("provider"), metadata.get("timestamp"))
+            {
+                if let (Some(cached_provider), Some(ts_str)) =
+                    (provider_val.as_str(), ts_val.as_str())
+                {
                     if let Ok(ts) = chrono::DateTime::parse_from_rfc3339(ts_str) {
-                        let ttl_secs = self.config.get_ttl(provider);
+                        let ttl_secs = self.config.get_ttl(cached_provider);
                         let age = chrono::Utc::now().signed_duration_since(ts);
-                        if age.num_seconds() > ttl_secs as i64 {
-                            tracing::info!("Semantic cache entry expired for query='{}'", query);
-                            let _ = self.remove(query).await;
-                            return Ok(None);
-                        }
+                        return age.num_seconds() > ttl_secs as i64;
                     }
                 }
             }
+            false
+        };
 
-            if let Some(results_value) = concept.metadata.get("results") {
-                if let Ok(results) =
-                    serde_json::from_value::<Vec<ResolvedResult>>(results_value.clone())
-                {
-                    return Ok(Some(results));
+        if let Ok(Some(concept)) = self.framework.get_concept(&key).await {
+            let provider_matches = provider.is_none_or(|expected| {
+                concept.metadata.get("provider").and_then(|v| v.as_str()) == Some(expected)
+            });
+            if is_current(&concept.metadata, kind) && provider_matches {
+                if is_expired(&concept.metadata) {
+                    tracing::info!("Semantic cache entry expired for query='{}'", query);
+                    let _ = self.framework.delete_concept(&key).await;
+                    return Ok(None);
+                }
+                if let Some(results_value) = concept.metadata.get("results") {
+                    if let Ok(results) =
+                        serde_json::from_value::<Vec<ResolvedResult>>(results_value.clone())
+                    {
+                        self.hit_count
+                            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        tracing::info!("Semantic cache EXACT HIT for query='{}'", query);
+                        return Ok(Some(results));
+                    }
                 }
             }
+        }
+
+        if kind == "url" {
+            return Ok(None);
         }
 
         let query_vector = self.encode_query(query);
@@ -139,10 +179,10 @@ impl SemanticCache {
 
         if hits.is_empty() {
             tracing::debug!("Semantic cache miss for query='{}'", query);
+            self.miss_count
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             return Ok(None);
         }
-
-        let (best_id, best_score) = &hits[0];
 
         // Dynamic threshold adjustment: if query is very short, be more strict
         let effective_threshold = if normalized.len() < 10 {
@@ -151,62 +191,66 @@ impl SemanticCache {
             self.config.threshold
         };
 
-        if *best_score >= effective_threshold {
-            tracing::info!(
-                "Semantic cache HIT for query='{}' (score: {:.2}, id: {})",
-                query,
-                best_score,
-                best_id
-            );
-            self.hit_count
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-
-            if let Some(concept) = self
-                .framework
-                .get_concept(best_id)
-                .await
-                .map_err(|e| ResolverError::Cache(format!("get_concept failed: {e}")))?
-            {
-                if let (Some(provider_val), Some(ts_val)) = (
-                    concept.metadata.get("provider"),
-                    concept.metadata.get("timestamp"),
-                ) {
-                    if let (Some(provider), Some(ts_str)) = (provider_val.as_str(), ts_val.as_str())
-                    {
-                        if let Ok(ts) = chrono::DateTime::parse_from_rfc3339(ts_str) {
-                            let ttl_secs = self.config.get_ttl(provider);
-                            let age = chrono::Utc::now().signed_duration_since(ts);
-                            if age.num_seconds() > ttl_secs as i64 {
-                                tracing::info!(
-                                    "Semantic cache entry expired (semantic) for id: {}",
-                                    best_id
-                                );
-                                let _ = self.remove(best_id).await;
-                                return Ok(None);
-                            }
-                        }
-                    }
+        for (best_id, best_score) in hits {
+            if best_score < effective_threshold {
+                continue;
+            }
+            let concept = match self.framework.get_concept(&best_id).await {
+                Ok(Some(concept)) => concept,
+                _ => continue,
+            };
+            if !is_current(&concept.metadata, "query") {
+                // Legacy rows (no version) and URL rows never satisfy a query.
+                continue;
+            }
+            if let Some(expected) = provider {
+                if concept.metadata.get("provider").and_then(|v| v.as_str()) != Some(expected) {
+                    continue;
                 }
+            }
+            if is_expired(&concept.metadata) {
+                tracing::info!(
+                    "Semantic cache entry expired (semantic) for id: {}",
+                    best_id
+                );
+                let _ = self.framework.delete_concept(&best_id).await;
+                continue;
+            }
 
-                if let Some(results_value) = concept.metadata.get("results") {
-                    if let Ok(results) =
-                        serde_json::from_value::<Vec<ResolvedResult>>(results_value.clone())
-                    {
-                        // Optimization: Alias this semantic hit as an exact hit for next time.
-                        if *best_score > 0.95 {
-                            let _ = self.store_alias(query, &results, query_vector).await;
-                        }
-                        return Ok(Some(results));
+            if let Some(results_value) = concept.metadata.get("results") {
+                if let Ok(results) =
+                    serde_json::from_value::<Vec<ResolvedResult>>(results_value.clone())
+                {
+                    self.hit_count
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    tracing::info!(
+                        "Semantic cache HIT for query='{}' (score: {:.2}, id: {})",
+                        query,
+                        best_score,
+                        best_id
+                    );
+
+                    // Optimization: alias this semantic hit as an exact hit for next time.
+                    if provider.is_none() && best_score > 0.95 {
+                        let alias_provider = concept
+                            .metadata
+                            .get("provider")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("cache_alias")
+                            .to_string();
+                        let _ = self
+                            .store_alias(query, &results, query_vector, &alias_provider)
+                            .await;
                     }
+                    return Ok(Some(results));
                 }
             }
         }
 
         tracing::debug!(
-            "Semantic cache miss for query='{}' (best score: {:.2} < {})",
+            "Semantic cache miss for query='{}' (best score below {})",
             query,
-            best_score,
-            self.config.threshold
+            effective_threshold
         );
         self.miss_count
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -229,41 +273,53 @@ impl SemanticCache {
         results: &[ResolvedResult],
         provider: &str,
     ) -> StdResult<(), ResolverError> {
-        let normalized = Self::normalize_text(query, false);
-
+        let key = Self::cache_key(query);
+        let kind = super::normalize::key_kind(&key);
         let query_vector = self.encode_query(query);
 
-        // Redundancy pruning: check if a very similar entry already exists
-        if let Ok(hits) = self.framework.probe(query_vector, 5).await {
-            for (best_id, best_score) in hits {
-                // If score is extremely high (>0.995), always skip to avoid database bloat.
-                // High similarity often indicates near-duplicate normalization results.
-                if best_score > 0.995 {
-                    tracing::info!(
-                        "Skipping store for query='{}': extremely similar entry already exists (id: {}, score: {:.4})",
-                        query,
-                        best_id,
-                        best_score
-                    );
-                    return Ok(());
-                }
+        // Redundancy pruning is for query rows only. URL rows must never
+        // suppress each other, even when their tokens sort identically.
+        if kind == "query" {
+            let is_current_query = |metadata: &HashMap<String, Value>| -> bool {
+                metadata.get("cache_version").and_then(|v| v.as_str()) == Some("2")
+                    && metadata.get("kind").and_then(|v| v.as_str()) == Some("query")
+            };
+            if let Ok(hits) = self.framework.probe(query_vector, 5).await {
+                for (best_id, best_score) in hits {
+                    if best_score <= 0.98 {
+                        continue;
+                    }
+                    let Ok(Some(existing)) = self.framework.get_concept(&best_id).await else {
+                        continue;
+                    };
+                    if !is_current_query(&existing.metadata) {
+                        continue;
+                    }
+                    // If score is extremely high (>0.995), always skip to avoid database bloat.
+                    // High similarity often indicates near-duplicate normalization results.
+                    if best_score > 0.995 {
+                        tracing::info!(
+                            "Skipping store for query='{}': extremely similar entry already exists (id: {}, score: {:.4})",
+                            query,
+                            best_id,
+                            best_score
+                        );
+                        return Ok(());
+                    }
 
-                // If similarity is very high (>0.98), check if content is identical
-                if best_score > 0.98 {
-                    if let Ok(Some(existing)) = self.framework.get_concept(&best_id).await {
-                        if let (Some(existing_results), Some(new_results)) = (
-                            existing.metadata.get("results"),
-                            serde_json::to_value(results).ok(),
-                        ) {
-                            if existing_results == &new_results {
-                                tracing::info!(
-                                    "Skipping store for query='{}': identical result already exists (id: {}, score: {:.4})",
-                                    query,
-                                    best_id,
-                                    best_score
-                                );
-                                return Ok(());
-                            }
+                    // If similarity is very high (>0.98), check if content is identical
+                    if let (Some(existing_results), Some(new_results)) = (
+                        existing.metadata.get("results"),
+                        serde_json::to_value(results).ok(),
+                    ) {
+                        if existing_results == &new_results {
+                            tracing::info!(
+                                "Skipping store for query='{}': identical result already exists (id: {}, score: {:.4})",
+                                query,
+                                best_id,
+                                best_score
+                            );
+                            return Ok(());
                         }
                     }
                 }
@@ -282,9 +338,11 @@ impl SemanticCache {
             "timestamp".to_string(),
             Value::String(chrono::Utc::now().to_rfc3339()),
         );
+        metadata.insert("cache_version".to_string(), Value::String("2".to_string()));
+        metadata.insert("kind".to_string(), Value::String(kind.to_string()));
 
         self.framework
-            .inject_concept_with_metadata(normalized.clone(), query_vector, metadata)
+            .inject_concept_with_metadata(key, query_vector, metadata)
             .await
             .map_err(|e| ResolverError::Cache(format!("inject failed: {e}")))?;
 
@@ -313,8 +371,9 @@ impl SemanticCache {
         query: &str,
         results: &[ResolvedResult],
         vector: HVec10240,
+        provider: &str,
     ) -> StdResult<(), ResolverError> {
-        let normalized = Self::normalize_text(query, false);
+        let key = Self::cache_key(query);
 
         let mut metadata = std::collections::HashMap::new();
         metadata.insert(
@@ -328,31 +387,26 @@ impl SemanticCache {
         );
         metadata.insert(
             "provider".to_string(),
-            serde_json::Value::String("cache_alias".to_string()),
+            serde_json::Value::String(provider.to_string()),
         );
         metadata.insert(
             "timestamp".to_string(),
             serde_json::Value::String(chrono::Utc::now().to_rfc3339()),
         );
+        metadata.insert(
+            "cache_version".to_string(),
+            serde_json::Value::String("2".to_string()),
+        );
+        metadata.insert(
+            "kind".to_string(),
+            serde_json::Value::String("query".to_string()),
+        );
 
         self.framework
-            .inject_concept_with_metadata(normalized, vector, metadata)
+            .inject_concept_with_metadata(key, vector, metadata)
             .await
             .map_err(|e| ResolverError::Cache(format!("inject alias failed: {e}")))?;
 
-        Ok(())
-    }
-
-    #[cfg(feature = "semantic-cache")]
-    pub async fn remove(&self, query: &str) -> StdResult<(), ResolverError> {
-        let normalized = Self::normalize_text(query, false);
-
-        self.framework
-            .delete_concept(&normalized)
-            .await
-            .map_err(|e| ResolverError::Cache(format!("delete failed: {e}")))?;
-
-        tracing::info!("Removed from semantic cache: query='{}'", query);
         Ok(())
     }
 
@@ -363,69 +417,9 @@ impl SemanticCache {
         _query: &str,
         _results: &[ResolvedResult],
         _vector: (),
+        _provider: &str,
     ) -> StdResult<(), ResolverError> {
         Ok(())
-    }
-
-    #[cfg(not(feature = "semantic-cache"))]
-    #[allow(dead_code)]
-    pub async fn remove(&self, _query: &str) -> StdResult<(), ResolverError> {
-        Ok(())
-    }
-
-    #[cfg(feature = "semantic-cache")]
-    pub async fn query_url(&self, url: &str) -> StdResult<Option<ResolvedResult>, ResolverError> {
-        self.query(url)
-            .await
-            .map(|opt| opt.and_then(|vec| vec.into_iter().next()))
-    }
-
-    #[cfg(not(feature = "semantic-cache"))]
-    pub async fn query_url(&self, _url: &str) -> StdResult<Option<ResolvedResult>, ResolverError> {
-        Ok(None)
-    }
-
-    #[cfg(feature = "semantic-cache")]
-    pub async fn query_provider(
-        &self,
-        query: &str,
-        provider: &str,
-    ) -> StdResult<Option<Vec<ResolvedResult>>, ResolverError> {
-        let key = format!("{provider}:{query}");
-        self.query(&key).await
-    }
-
-    #[cfg(not(feature = "semantic-cache"))]
-    pub async fn query_provider(
-        &self,
-        _query: &str,
-        _provider: &str,
-    ) -> StdResult<Option<Vec<ResolvedResult>>, ResolverError> {
-        Ok(None)
-    }
-
-    #[cfg(feature = "semantic-cache")]
-    pub async fn has_valid_entry(&self, query: &str) -> bool {
-        let normalized = Self::normalize_text(query, false);
-
-        if let Ok(Some(_)) = self.framework.get_concept(&normalized).await {
-            return true;
-        }
-
-        let query_vector = self.encode_query(query);
-
-        if let Ok(hits) = self.framework.probe(query_vector, 1).await {
-            if let Some((_, score)) = hits.first() {
-                return *score >= self.config.threshold;
-            }
-        }
-
-        false
-    }
-
-    #[cfg(not(feature = "semantic-cache"))]
-    pub async fn has_valid_entry(&self, _query: &str) -> bool {
-        false
     }
 
     #[cfg(feature = "semantic-cache")]
