@@ -48,19 +48,32 @@ static INJECTION_PATTERNS: LazyLock<Vec<regex::Regex>> = LazyLock::new(|| {
     ]
 });
 
+const MAX_CONTENT_LENGTH: usize = 50_000;
+const TRUNCATION_NOTICE: &str = "\n\n[Content truncated for safety]";
+
+/// Truncate `content` to at most `max_bytes` on a UTF-8 character boundary.
+fn truncate_to_char_boundary(content: &mut String, max_bytes: usize) {
+    if content.len() <= max_bytes {
+        return;
+    }
+
+    let mut cut = max_bytes;
+    while !content.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    content.truncate(cut);
+}
+
 /// Sanitize untrusted document content to reduce prompt injection risks
 fn sanitize_content(content: &str) -> String {
-    let mut sanitized = content.to_string();
-
-    sanitized = sanitized
+    let mut sanitized: String = content
         .chars()
         .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
         .collect();
 
-    const MAX_CONTENT_LENGTH: usize = 50000;
     if sanitized.len() > MAX_CONTENT_LENGTH {
-        sanitized.truncate(MAX_CONTENT_LENGTH);
-        sanitized.push_str("\n\n[Content truncated for safety]");
+        truncate_to_char_boundary(&mut sanitized, MAX_CONTENT_LENGTH);
+        sanitized.push_str(TRUNCATION_NOTICE);
     }
 
     sanitized
@@ -323,6 +336,72 @@ mod tests {
     use crate::config::Config;
     use crate::metrics::ResolveMetrics;
     use crate::types::ResolvedResult;
+
+    fn assert_truncated_payload(result: &str, expected_payload: &str) {
+        let payload = result
+            .strip_suffix(TRUNCATION_NOTICE)
+            .expect("truncated content must end with the truncation notice");
+        assert_eq!(payload, expected_payload);
+        assert!(!payload.contains(TRUNCATION_NOTICE));
+        assert!(payload.len() <= MAX_CONTENT_LENGTH);
+        assert!(std::str::from_utf8(payload.as_bytes()).is_ok());
+    }
+
+    #[test]
+    fn test_sanitize_content_truncates_split_accented_char() {
+        let prefix = "a".repeat(MAX_CONTENT_LENGTH - 1);
+        let content = format!("{prefix}é");
+        assert_eq!(content.len(), MAX_CONTENT_LENGTH + 1);
+
+        let sanitized = sanitize_content(&content);
+
+        assert_truncated_payload(&sanitized, &prefix);
+        assert_eq!(sanitized.matches(TRUNCATION_NOTICE).count(), 1);
+    }
+
+    #[test]
+    fn test_sanitize_content_truncates_split_emoji() {
+        let prefix = "a".repeat(MAX_CONTENT_LENGTH - 1);
+        let content = format!("{prefix}😀");
+        assert_eq!(content.len(), MAX_CONTENT_LENGTH + 3);
+
+        let sanitized = sanitize_content(&content);
+
+        assert_truncated_payload(&sanitized, &prefix);
+        assert_eq!(sanitized.matches(TRUNCATION_NOTICE).count(), 1);
+    }
+
+    #[test]
+    fn test_sanitize_content_keeps_exact_limit_multibyte_tail() {
+        let content = format!("{}é", "a".repeat(MAX_CONTENT_LENGTH - 2));
+        assert_eq!(content.len(), MAX_CONTENT_LENGTH);
+
+        let sanitized = sanitize_content(&content);
+
+        assert_eq!(sanitized, content);
+        assert!(!sanitized.contains(TRUNCATION_NOTICE));
+    }
+
+    #[test]
+    fn test_sanitize_content_handles_boundary_after_filtered_control_char() {
+        let prefix = "a".repeat(MAX_CONTENT_LENGTH);
+        let content = format!("{prefix}\u{0007}é{}", "b".repeat(10));
+
+        let sanitized = sanitize_content(&content);
+
+        assert_truncated_payload(&sanitized, &prefix);
+        assert_eq!(sanitized.matches(TRUNCATION_NOTICE).count(), 1);
+    }
+
+    #[test]
+    fn test_sanitize_content_backs_up_after_filtering_control_before_multibyte() {
+        let prefix = "a".repeat(MAX_CONTENT_LENGTH - 1);
+        let content = format!("{prefix}\u{0007}é");
+
+        let sanitized = sanitize_content(&content);
+
+        assert_truncated_payload(&sanitized, &prefix);
+    }
 
     #[tokio::test]
     async fn test_synthesis_fallback() {
