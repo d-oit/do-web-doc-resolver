@@ -344,7 +344,6 @@ mod tests {
         assert_eq!(payload, expected_payload);
         assert!(!payload.contains(TRUNCATION_NOTICE));
         assert!(payload.len() <= MAX_CONTENT_LENGTH);
-        assert!(std::str::from_utf8(payload.as_bytes()).is_ok());
     }
 
     #[test]
