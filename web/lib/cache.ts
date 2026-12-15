@@ -1,5 +1,7 @@
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const DEFAULT_MAX_SIZE = 1000;
+// Keep one session below the global cap so it cannot evict everyone else.
+const DEFAULT_MAX_PER_SESSION = Math.max(1, Math.floor(DEFAULT_MAX_SIZE / 10));
 
 /**
  * Version for the resolution cache descriptor. Bump this when the descriptor
@@ -68,6 +70,7 @@ interface CacheStats {
 
 interface CacheConfig {
   maxSize: number;
+  maxPerSession: number;
   defaultTtlMs: number;
 }
 
@@ -77,6 +80,7 @@ let hits = 0;
 let misses = 0;
 let config: CacheConfig = {
   maxSize: DEFAULT_MAX_SIZE,
+  maxPerSession: DEFAULT_MAX_PER_SESSION,
   defaultTtlMs: DEFAULT_TTL_MS,
 };
 
@@ -96,12 +100,16 @@ async function makeLegacyKey(input: string, source: string): Promise<string> {
   return makeKey(`${input}::${source}`);
 }
 
+function removeKey(key: string): void {
+  store.delete(key);
+  accessOrder = accessOrder.filter((k) => k !== key);
+}
+
 function evictExpired(): void {
   const now = Date.now();
   for (const [key, entry] of store) {
     if (entry.expiresAt <= now) {
-      store.delete(key);
-      accessOrder = accessOrder.filter((k) => k !== key);
+      removeKey(key);
     }
   }
 }
@@ -121,6 +129,38 @@ function touchKey(key: string): void {
   accessOrder.push(key);
 }
 
+function sessionEntryLimit(): number {
+  const limit = Math.floor(config.maxPerSession);
+  return Number.isFinite(limit) && limit > 0 ? limit : 1;
+}
+
+function countSessionEntries(sessionId: string): number {
+  let count = 0;
+  for (const entry of store.values()) {
+    if (entry.sessionId === sessionId) count++;
+  }
+  return count;
+}
+
+function evictOldestSessionEntry(sessionId: string): boolean {
+  for (const key of accessOrder) {
+    const entry = store.get(key);
+    if (entry?.sessionId === sessionId) {
+      removeKey(key);
+      return true;
+    }
+  }
+  return false;
+}
+
+function enforceSessionCap(sessionId: string): void {
+  const limit = sessionEntryLimit();
+  let count = countSessionEntries(sessionId);
+  while (count >= limit && evictOldestSessionEntry(sessionId)) {
+    count--;
+  }
+}
+
 function readKey(key: string): unknown | null {
   const entry = store.get(key);
   if (!entry) {
@@ -128,8 +168,7 @@ function readKey(key: string): unknown | null {
     return null;
   }
   if (entry.expiresAt <= Date.now()) {
-    store.delete(key);
-    accessOrder = accessOrder.filter((k) => k !== key);
+    removeKey(key);
     misses++;
     return null;
   }
@@ -139,6 +178,13 @@ function readKey(key: string): unknown | null {
 }
 
 function writeKey(key: string, result: unknown, ttlMs: number, sessionId?: string): void {
+  evictExpired();
+
+  // A session at its cap evicts its own oldest entry before the global LRU.
+  if (sessionId !== undefined && !store.has(key)) {
+    enforceSessionCap(sessionId);
+  }
+
   // Check if we need to evict
   if (store.size >= config.maxSize && !store.has(key)) {
     // Evict 10% of entries
