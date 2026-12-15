@@ -4,6 +4,15 @@ import { CircuitBreakerRegistry } from "@/lib/circuit-breaker";
 import { scoreContent, QualityScore } from "@/lib/quality";
 
 import * as cache from "@/lib/cache";
+import {
+  buildCacheDescriptor,
+  effectiveProviderOrder,
+  hasCallerCredentials,
+  shouldReadCache,
+  shouldWriteCache,
+  zeroBudgetState,
+} from "@/lib/resolve-cache";
+import type { CachedResolution } from "@/lib/resolve-cache";
 import { save as saveRecord } from "@/lib/records";
 import { Logger } from "@/lib/log";
 import { searchViaExaMcpWithMistral } from "@/lib/resolvers/query";
@@ -196,21 +205,6 @@ async function resolveQuery(
   return result.content;
 }
 
-function normalizeQueryProviders(providerIds: string[], keys: ProviderKeys): string[] {
-  const normalized = providerIds.map((id) => (id === "mistral" ? "mistral_websearch" : id));
-  const hasMistral = !!(keys.MISTRAL_API_KEY || process.env.MISTRAL_API_KEY);
-  if (hasMistral && normalized.includes("exa_mcp") && normalized.includes("mistral_websearch")) {
-    return normalized
-      .filter((id) => id !== "mistral_websearch")
-      .map((id) => (id === "exa_mcp" ? "exa_mcp_mistral" : id));
-  }
-  if (!hasMistral) return normalized;
-  if (normalized.includes("mistral_websearch")) {
-    return normalized.filter((id) => id !== "duckduckgo");
-  }
-  return normalized;
-}
-
 export async function POST(request: NextRequest) {
   const log = new Logger();
   const session = resolveSession(request);
@@ -279,6 +273,33 @@ export async function POST(request: NextRequest) {
     const urlMode = isUrl(rawInput);
     const source = urlMode ? "url" : "query";
 
+    // Extract optional user-provided API keys before the cache lookup: caller
+    // credentials bypass the shared cache, and keys are never logged or keyed.
+    const bodyRecord = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+    const userKeys: ProviderKeys = {};
+    if (typeof bodyRecord.serper_api_key === "string") userKeys.SERPER_API_KEY = bodyRecord.serper_api_key;
+    if (typeof bodyRecord.tavily_api_key === "string") userKeys.TAVILY_API_KEY = bodyRecord.tavily_api_key;
+    if (typeof bodyRecord.exa_api_key === "string") userKeys.EXA_API_KEY = bodyRecord.exa_api_key;
+    if (typeof bodyRecord.firecrawl_api_key === "string") userKeys.FIRECRAWL_API_KEY = bodyRecord.firecrawl_api_key;
+    if (typeof bodyRecord.mistral_api_key === "string") userKeys.MISTRAL_API_KEY = bodyRecord.mistral_api_key;
+    const callerCredentials = hasCallerCredentials(userKeys);
+
+    const { effectiveProviders, normalizedProviders } = effectiveProviderOrder({
+      urlMode,
+      input: rawInput,
+      providers,
+      keys: userKeys,
+    });
+    const cacheDescriptor = buildCacheDescriptor({
+      sessionId: session.sessionId,
+      input: rawInput,
+      mode: source,
+      providers: effectiveProviders,
+      profile,
+      deepResearch,
+      maxChars,
+    });
+
     // SSRF protection: validate URL before fetching
     if (urlMode) {
       const urlCheck = await validateUrlForFetchAsync(rawInput);
@@ -287,24 +308,26 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Check cache first
-    if (!skipCache) {
-      const cached = await cache.get(rawInput, source);
+    // Session- and option-scoped cache lookup. skipCache skips the read but
+    // still refreshes the stored entry after a fresh resolve.
+    if (shouldReadCache(skipCache, callerCredentials)) {
+      const cached = await cache.get(cacheDescriptor);
       if (cached) {
-        return NextResponse.json({ ...(cached as object), cache_hit: true });
+        const entry = cached as CachedResolution;
+        return applySessionCookie(
+          NextResponse.json({
+            markdown: entry.markdown.slice(0, maxChars),
+            provider: entry.provider,
+            quality: entry.quality,
+            budget: zeroBudgetState(),
+            cache_hit: true,
+          }),
+          session
+        );
       }
     }
 
     const budget = new ResolutionBudget(profile);
-
-    // Extract optional user-provided API keys from request body
-    const bodyRecord = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-    const userKeys: ProviderKeys = {};
-    if (typeof bodyRecord.serper_api_key === "string") userKeys.SERPER_API_KEY = bodyRecord.serper_api_key;
-    if (typeof bodyRecord.tavily_api_key === "string") userKeys.TAVILY_API_KEY = bodyRecord.tavily_api_key;
-    if (typeof bodyRecord.exa_api_key === "string") userKeys.EXA_API_KEY = bodyRecord.exa_api_key;
-    if (typeof bodyRecord.firecrawl_api_key === "string") userKeys.FIRECRAWL_API_KEY = bodyRecord.firecrawl_api_key;
-    if (typeof bodyRecord.mistral_api_key === "string") userKeys.MISTRAL_API_KEY = bodyRecord.mistral_api_key;
 
     let markdown: string;
     let provider: string;
@@ -313,8 +336,6 @@ export async function POST(request: NextRequest) {
       markdown = await resolveUrl(rawInput, userKeys, maxChars, budget, log);
       provider = "cascade";
     } else {
-      const normalizedProviders = normalizeQueryProviders(providers, userKeys);
-
       if (normalizedProviders.length === 0) {
         markdown = await resolveQuery(rawInput, userKeys, maxChars, budget, log);
         provider = "cascade";
@@ -342,8 +363,11 @@ export async function POST(request: NextRequest) {
       cache_hit: false,
     };
 
-    // Store successful result in cache
-    await cache.set(rawInput, source, { markdown, provider, quality, budget: budgetState });
+    // Store provenance only (no execution counters) in the scoped cache.
+    // Requests with caller-supplied keys never seed the shared cache.
+    if (shouldWriteCache(callerCredentials)) {
+      await cache.set(cacheDescriptor, { markdown, provider, quality });
+    }
 
     // Auto-save as a record in the caller's session partition
     saveRecord(session.sessionId, {

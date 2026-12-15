@@ -1,6 +1,21 @@
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const DEFAULT_MAX_SIZE = 1000;
 
+/** Bump when the key descriptor shape or its semantics change. */
+export const CACHE_KEY_VERSION = "v2";
+
+export interface CacheKeyDescriptor {
+  /** Verified session id; one session can never read another session's entry. */
+  sessionId: string;
+  input: string;
+  mode: "url" | "query";
+  /** Effective ordered providers for this request. */
+  providers: string[];
+  profile: string;
+  deepResearch: boolean;
+  maxChars: number;
+}
+
 interface CacheEntry {
   result: unknown;
   expiresAt: number;
@@ -28,8 +43,23 @@ let config: CacheConfig = {
   defaultTtlMs: DEFAULT_TTL_MS,
 };
 
-async function makeKey(input: string, source: string): Promise<string> {
-  const data = new TextEncoder().encode(`${input}::${source}`);
+async function makeKey(descriptor: CacheKeyDescriptor): Promise<string> {
+  if (!descriptor.sessionId) {
+    throw new Error("Cache key requires a verified session id");
+  }
+  // Serialize only the explicit fields so extra properties (credentials,
+  // diagnostics, request metadata) can never enter the key.
+  const canonical = JSON.stringify({
+    v: CACHE_KEY_VERSION,
+    sessionId: descriptor.sessionId,
+    input: descriptor.input,
+    mode: descriptor.mode,
+    providers: descriptor.providers,
+    profile: descriptor.profile,
+    deepResearch: descriptor.deepResearch,
+    maxChars: descriptor.maxChars,
+  });
+  const data = new TextEncoder().encode(canonical);
   const hash = await crypto.subtle.digest("SHA-256", data);
   return Array.from(new Uint8Array(hash))
     .map((b) => b.toString(16).padStart(2, "0"))
@@ -65,8 +95,8 @@ export function configure(newConfig: Partial<CacheConfig>): void {
   config = { ...config, ...newConfig };
 }
 
-export async function get(input: string, source: string): Promise<unknown | null> {
-  const key = await makeKey(input, source);
+export async function get(descriptor: CacheKeyDescriptor): Promise<unknown | null> {
+  const key = await makeKey(descriptor);
   const entry = store.get(key);
   if (!entry) {
     misses++;
@@ -84,12 +114,11 @@ export async function get(input: string, source: string): Promise<unknown | null
 }
 
 export async function set(
-  input: string,
-  source: string,
+  descriptor: CacheKeyDescriptor,
   result: unknown,
   ttlMs: number = config.defaultTtlMs
 ): Promise<void> {
-  const key = await makeKey(input, source);
+  const key = await makeKey(descriptor);
 
   // Check if we need to evict
   if (store.size >= config.maxSize && !store.has(key)) {
