@@ -1,3 +1,19 @@
+## [0.5.1] - 2026-12-15
+
+### Fixed
+
+- upload hidden do-harness evidence artifacts (#800)
+- **Web**: cap cached resolutions per session (#798)
+- **Web**: scope cache deletion to the caller session (#795)
+- **Web**: scope cached resolutions to session and request options (#783)
+- keep distinct URLs separate in semantic caches (#782) (#791)
+
+### Dependencies
+
+- bump dtolnay/rust-toolchain (#780)
+- bump the cargo-deps group in /cli with 2 updates (#779)
+- bump the npm-deps group in /web with 7 updates (#781)
+
 ## [0.5.0] - 2026-12-11
 
 ### Added
