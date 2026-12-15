@@ -254,3 +254,158 @@ describe("resolution cache descriptors", () => {
     expect(await get(createResolutionDescriptor({ ...base, ...change }))).toBeNull();
   });
 });
+
+describe("per-session cache limit", () => {
+  const base: Omit<ResolutionCacheDescriptor, "version"> = {
+    sessionId: "session-a",
+    input: "query",
+    mode: "query",
+    providers: ["serper"],
+    profile: "balanced",
+    deepResearch: false,
+    maxChars: 500,
+  };
+
+  function descriptorFor(sessionId: string, input: string): ResolutionCacheDescriptor {
+    return createResolutionDescriptor({ ...base, sessionId, input });
+  }
+
+  beforeEach(() => {
+    clear();
+    configure({ maxSize: 4, maxPerSession: 2 });
+  });
+
+  it("evicts the oldest entry from the same session at the cap", async () => {
+    const first = descriptorFor("session-a", "first");
+    const second = descriptorFor("session-a", "second");
+    const third = descriptorFor("session-a", "third");
+
+    await set(first, { markdown: "first" });
+    await set(second, { markdown: "second" });
+    await set(third, { markdown: "third" });
+
+    expect(size()).toBe(2);
+    expect(await get(first)).toBeNull();
+    expect(await get(second)).toEqual({ markdown: "second" });
+    expect(await get(third)).toEqual({ markdown: "third" });
+  });
+
+  it("respects recent reads when evicting inside one session", async () => {
+    const first = descriptorFor("session-a", "first");
+    const second = descriptorFor("session-a", "second");
+    const third = descriptorFor("session-a", "third");
+
+    await set(first, { markdown: "first" });
+    await set(second, { markdown: "second" });
+    await get(first); // Make the first entry recent.
+    await set(third, { markdown: "third" });
+
+    expect(await get(second)).toBeNull();
+    expect(await get(first)).toEqual({ markdown: "first" });
+    expect(await get(third)).toEqual({ markdown: "third" });
+  });
+
+  it("does not evict another session when the caller hits its cap", async () => {
+    const a1 = descriptorFor("session-a", "a1");
+    const a2 = descriptorFor("session-a", "a2");
+    const a3 = descriptorFor("session-a", "a3");
+    const b1 = descriptorFor("session-b", "b1");
+    const b2 = descriptorFor("session-b", "b2");
+
+    await set(a1, { markdown: "a1" });
+    await set(a2, { markdown: "a2" });
+    await set(b1, { markdown: "b1" });
+    await set(b2, { markdown: "b2" });
+    expect(size()).toBe(4);
+
+    await set(a3, { markdown: "a3" });
+
+    expect(size()).toBe(4);
+    expect(await get(a1)).toBeNull();
+    expect(await get(a2)).toEqual({ markdown: "a2" });
+    expect(await get(a3)).toEqual({ markdown: "a3" });
+    expect(await get(b1)).toEqual({ markdown: "b1" });
+    expect(await get(b2)).toEqual({ markdown: "b2" });
+  });
+
+  it("applies the cap to each session independently", async () => {
+    const a1 = descriptorFor("session-a", "a1");
+    const a2 = descriptorFor("session-a", "a2");
+    const b1 = descriptorFor("session-b", "b1");
+    const b2 = descriptorFor("session-b", "b2");
+
+    await set(a1, { markdown: "a1" });
+    await set(a2, { markdown: "a2" });
+    await set(b1, { markdown: "b1" });
+    await set(b2, { markdown: "b2" });
+
+    expect(size()).toBe(4);
+    expect(await get(a1)).toEqual({ markdown: "a1" });
+    expect(await get(a2)).toEqual({ markdown: "a2" });
+    expect(await get(b1)).toEqual({ markdown: "b1" });
+    expect(await get(b2)).toEqual({ markdown: "b2" });
+  });
+
+  it("does not count expired entries toward the session cap", async () => {
+    const live = descriptorFor("session-a", "live");
+    const expiring = descriptorFor("session-a", "expiring");
+    const fresh = descriptorFor("session-a", "fresh");
+
+    await set(live, { markdown: "live" });
+    await set(expiring, { markdown: "expiring" }, 10);
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+    await set(fresh, { markdown: "fresh" });
+
+    expect(size()).toBe(2);
+    expect(await get(live)).toEqual({ markdown: "live" });
+    expect(await get(fresh)).toEqual({ markdown: "fresh" });
+  });
+
+  it("overwrites an entry at the cap without evicting another", async () => {
+    const first = descriptorFor("session-a", "first");
+    const second = descriptorFor("session-a", "second");
+
+    await set(first, { markdown: "first" });
+    await set(second, { markdown: "second" });
+    await set(first, { markdown: "first updated" });
+
+    expect(size()).toBe(2);
+    expect(await get(first)).toEqual({ markdown: "first updated" });
+    expect(await get(second)).toEqual({ markdown: "second" });
+  });
+
+  it("trims older entries when the session cap is lowered", async () => {
+    configure({ maxSize: 5, maxPerSession: 3 });
+    const first = descriptorFor("session-a", "first");
+    const second = descriptorFor("session-a", "second");
+    const third = descriptorFor("session-a", "third");
+    const fourth = descriptorFor("session-a", "fourth");
+
+    await set(first, { markdown: "first" });
+    await set(second, { markdown: "second" });
+    await set(third, { markdown: "third" });
+    configure({ maxPerSession: 1 });
+    await set(fourth, { markdown: "fourth" });
+
+    expect(size()).toBe(1);
+    expect(await get(fourth)).toEqual({ markdown: "fourth" });
+    expect(await get(first)).toBeNull();
+  });
+
+  it("still enforces the global limit when sessions are below the cap", async () => {
+    configure({ maxSize: 2, maxPerSession: 5 });
+    const first = descriptorFor("session-a", "first");
+    const second = descriptorFor("session-a", "second");
+    const third = descriptorFor("session-a", "third");
+
+    await set(first, { markdown: "first" });
+    await set(second, { markdown: "second" });
+    await set(third, { markdown: "third" });
+
+    expect(size()).toBe(2);
+    expect(await get(first)).toBeNull();
+    expect(await get(second)).toEqual({ markdown: "second" });
+    expect(await get(third)).toEqual({ markdown: "third" });
+  });
+});
