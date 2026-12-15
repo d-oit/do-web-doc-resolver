@@ -9,8 +9,10 @@ These tests verify that the semantic cache:
 - Persists across cache instances
 """
 
+import json
 import os
 import tempfile
+import time
 from unittest import mock
 
 import pytest
@@ -26,11 +28,19 @@ pytestmark = [
 # Try to import optional dependencies
 try:
     import sentence_transformers  # noqa: F401
+
+    SENTENCE_TRANSFORMERS_AVAILABLE = True
+except ImportError:
+    SENTENCE_TRANSFORMERS_AVAILABLE = False
+
+try:
     import sqlite_vec  # noqa: F401
 
-    DEPS_AVAILABLE = True
+    SQLITE_VEC_AVAILABLE = True
 except ImportError:
-    DEPS_AVAILABLE = False
+    SQLITE_VEC_AVAILABLE = False
+
+DEPS_AVAILABLE = SQLITE_VEC_AVAILABLE and SENTENCE_TRANSFORMERS_AVAILABLE
 
 
 @pytest.fixture
@@ -67,6 +77,29 @@ def semantic_cache(temp_cache_dir):
 
     cache.close()
     reset_semantic_cache()
+
+
+@pytest.fixture
+def url_cache(temp_cache_dir):
+    """Cache that can store URLs without loading the embedding model."""
+    if not SQLITE_VEC_AVAILABLE:
+        pytest.skip("sqlite-vec not available")
+
+    from scripts.semantic_cache import SemanticCache
+
+    cache = SemanticCache(cache_dir=temp_cache_dir, threshold=0.7, max_entries=100)
+    if not cache.enabled:
+        pytest.skip("Semantic cache could not be enabled")
+
+    yield cache
+    cache.close()
+
+
+def identical_embeddings(cache, vector):
+    """Force one embedding for all inputs so token identity is the only signal."""
+    cache._embedding_dimension = len(vector)
+    cache._create_vector_table()
+    return mock.patch.object(cache, "_compute_embedding", return_value=list(vector))
 
 
 class TestSemanticCacheBasic:
@@ -455,3 +488,151 @@ class TestSemanticCacheIntegration:
         finally:
             cache.close()
             resolve._semantic_cache = None
+
+
+class TestSemanticCacheUrlIdentity:
+    """Acceptance tests for issue #782: distinct URLs stay separate."""
+
+    def test_distinct_paths_do_not_collide(self, url_cache) -> None:
+        first = "https://example.org/a/b"
+        second = "https://example.org/b/a"
+        # The old key scheme sorted tokens, so these inputs shared one key.
+        assert url_cache.normalize_text(first) == url_cache.normalize_text(second)
+        assert url_cache.cache_key(first) != url_cache.cache_key(second)
+
+        url_cache.store(first, {"url": first, "content": "first page"})
+        assert url_cache.query(second) is None, "second URL must not read the first page"
+
+        url_cache.store(second, {"url": second, "content": "second page"})
+        assert url_cache.query(first).result["content"] == "first page"
+        assert url_cache.query(second).result["content"] == "second page"
+        assert url_cache.stats()["total_entries"] == 2
+
+    def test_url_rows_never_use_embeddings(self, url_cache) -> None:
+        first = "https://example.org/a/b"
+        second = "https://example.org/b/a"
+
+        with identical_embeddings(url_cache, [1.0, 0.0, 0.0, 0.0]) as embed:
+            url_cache.store(first, {"url": first, "content": "first page"})
+            url_cache.store(second, {"url": second, "content": "second page"})
+
+            # Identical embeddings do not merge URL rows.
+            assert embed.call_count == 0
+            assert url_cache.query(first).result["content"] == "first page"
+            assert url_cache.query(second).result["content"] == "second page"
+
+            # A query with the same sorted tokens must not see URL rows either.
+            assert url_cache.query("a b example org") is None
+
+        with url_cache._conn_lock:
+            count = url_cache._conn.execute("SELECT COUNT(*) AS count FROM vec_cache").fetchone()
+            assert count["count"] == 0, "URL rows must not enter the vector index"
+
+    @pytest.mark.parametrize(
+        ("first", "second"),
+        [
+            ("https://example.org/Docs/Guide", "https://example.org/docs/guide"),
+            ("https://example.org/page?version=1", "https://example.org/page?version=2"),
+            ("http://example.org/page", "https://example.org/page"),
+        ],
+    )
+    def test_url_identity_edges(self, url_cache, first, second) -> None:
+        url_cache.store(first, {"url": first, "content": f"content for {first}"})
+        assert url_cache.query(second) is None, f"{second} must not read {first}"
+
+        url_cache.store(second, {"url": second, "content": f"content for {second}"})
+        assert url_cache.query(first).result["content"] == f"content for {first}"
+        assert url_cache.query(second).result["content"] == f"content for {second}"
+
+    def test_host_case_is_equivalent(self, url_cache) -> None:
+        url_cache.store("https://Example.org/Page", {"content": "host page"})
+        entry = url_cache.query("https://example.org/Page")
+        assert entry is not None
+        assert entry.result["content"] == "host page"
+
+    def test_legacy_rows_are_ignored(self, url_cache) -> None:
+        # Simulate rows written before the versioned key scheme: sorted-token
+        # key, no cache_version marker, and a vector row.
+        legacy_url = "https://example.org/a/b"
+        legacy_key = url_cache.normalize_text(legacy_url)
+        payload = json.dumps({"url": legacy_url, "content": "legacy page"})
+
+        with identical_embeddings(url_cache, [1.0, 0.0, 0.0, 0.0]):
+            now = time.time()
+            with url_cache._conn_lock:
+                cursor = url_cache._conn.execute(
+                    "INSERT INTO cache_entries (query, result_json, timestamp, last_accessed) VALUES (?, ?, ?, ?)",
+                    (legacy_key, payload, now, now),
+                )
+                url_cache._conn.execute(
+                    "INSERT INTO vec_cache (rowid, embedding) VALUES (?, ?)",
+                    (cursor.lastrowid, url_cache._embedding_to_blob([1.0, 0.0, 0.0, 0.0])),
+                )
+                url_cache._conn.commit()
+
+            assert url_cache.query("https://example.org/b/a") is None
+            # A semantic query with the same vector must not trust the old row.
+            assert url_cache.query("legacy sorted tokens") is None
+
+    def test_query_rows_still_match_by_similarity(self, url_cache) -> None:
+        with identical_embeddings(url_cache, [1.0, 0.0, 0.0, 0.0]):
+            url_cache.store("python asyncio tutorial", {"content": "query content"})
+
+            exact = url_cache.query("python asyncio tutorial")
+            assert exact is not None
+            assert exact.query == url_cache.normalize_text("python asyncio tutorial")
+            assert exact.result["content"] == "query content"
+
+            # Identical vectors still match query rows: only URLs are exact-only.
+            similar = url_cache.query("totally different words")
+            assert similar is not None
+            assert similar.result["content"] == "query content"
+
+    def test_url_entries_persist_across_instances(self, url_cache, temp_cache_dir) -> None:
+        url = "https://example.org/page"
+        url_cache.store(url, {"url": url, "content": "persisted"})
+        url_cache.close()
+
+        from scripts.semantic_cache import SemanticCache
+
+        reopened = SemanticCache(cache_dir=temp_cache_dir, threshold=0.7, max_entries=100)
+        if not reopened.enabled:
+            pytest.skip("Semantic cache could not be enabled")
+        try:
+            entry = reopened.query(url)
+            assert entry is not None
+            assert entry.result["content"] == "persisted"
+            assert reopened.stats()["total_entries"] == 1
+        finally:
+            reopened.close()
+
+    def test_upgrade_drops_legacy_rows(self, url_cache, temp_cache_dir) -> None:
+        url_cache.store("https://example.org/current", {"content": "current"})
+        db_path = url_cache.db_path
+        url_cache.close()
+
+        import sqlite3
+
+        conn = sqlite3.connect(db_path)
+        conn.execute("PRAGMA user_version = 1")
+        conn.execute(
+            "INSERT INTO cache_entries (query, result_json, timestamp, last_accessed) VALUES (?, ?, ?, ?)",
+            (
+                "a b example org",
+                json.dumps({"content": "legacy"}),
+                time.time(),
+                time.time(),
+            ),
+        )
+        conn.commit()
+        conn.close()
+
+        from scripts.semantic_cache import SemanticCache
+
+        upgraded = SemanticCache(cache_dir=temp_cache_dir, threshold=0.7, max_entries=100)
+        if not upgraded.enabled:
+            pytest.skip("Semantic cache could not be enabled")
+        try:
+            assert upgraded.stats()["total_entries"] == 0
+        finally:
+            upgraded.close()

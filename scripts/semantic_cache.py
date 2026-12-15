@@ -20,6 +20,14 @@ from scripts.constants import (
     SEMANTIC_CACHE_MAX_ENTRIES,
     SEMANTIC_CACHE_THRESHOLD,
 )
+from scripts.semantic_cache_keys import (
+    CACHE_SCHEMA_VERSION,
+    QUERY_KEY_PREFIX,
+    cache_key,
+    display_query,
+    is_url,
+    normalize_text,
+)
 
 logger = logging.getLogger(__name__)
 DEFAULT_MODEL = "all-MiniLM-L6-v2"
@@ -42,55 +50,9 @@ class SemanticCacheEntry:
 
 
 class SemanticCache:
-    @staticmethod
-    def normalize_text(text: str, filter_stop_words: bool = False) -> str:
-        import re
-
-        tokens = [w for w in re.split(r"[^a-zA-Z0-9]", text) if w]
-        is_url = text.startswith("http://") or text.startswith("https://")
-        if is_url:
-            url_stop = {
-                "https",
-                "http",
-                "www",
-                "html",
-                "htm",
-                "php",
-                "asp",
-                "aspx",
-                "jsp",
-                "docs",
-                "api",
-                "index",
-            }
-            tokens = [w for w in tokens if w.lower() not in url_stop]
-        elif filter_stop_words:
-            stop = {
-                "docs",
-                "documentation",
-                "guide",
-                "tutorial",
-                "reference",
-                "ref",
-                "lib",
-                "library",
-                "std",
-                "standard",
-                "for",
-                "of",
-                "the",
-                "a",
-                "an",
-                "and",
-                "programming",
-                "language",
-                "module",
-                "api",
-            }
-            tokens = [w for w in tokens if w.lower() not in stop]
-        if not tokens:
-            return " ".join(text.lower().split())
-        return " ".join(sorted(w.lower() for w in tokens))
+    # Kept as attributes so callers and tests can use the cache instance.
+    normalize_text = staticmethod(normalize_text)
+    cache_key = staticmethod(cache_key)
 
     def __init__(
         self,
@@ -177,6 +139,17 @@ class SemanticCache:
                 last_accessed REAL NOT NULL
             )
         """)
+        version = self._conn.execute("PRAGMA user_version").fetchone()[0]
+        if version < CACHE_SCHEMA_VERSION:
+            # Old rows used sorted-token keys, so URL identity was ambiguous and
+            # cannot be recovered. Drop them once instead of serving wrong pages.
+            self._conn.execute("DELETE FROM cache_entries")
+            try:
+                self._conn.execute("DELETE FROM vec_cache")
+            except sqlite3.OperationalError:
+                # The vector table is created lazily on first model load.
+                pass
+            self._conn.execute("PRAGMA user_version = 2")  # CACHE_SCHEMA_VERSION
         self._conn.commit()
 
     def _init_model(self) -> None:
@@ -226,12 +199,13 @@ class SemanticCache:
     def query(self, query_str: str) -> SemanticCacheEntry | None:
         if not self.enabled:
             return None
+        url_input = is_url(query_str)
         try:
-            normalized = self.normalize_text(query_str, False)
+            key = cache_key(query_str)
             with self._conn_lock:
                 cursor = self._conn.execute(
                     "SELECT id, query, result_json, timestamp FROM cache_entries WHERE query = ?",
-                    (normalized,),
+                    (key,),
                 )
                 row = cursor.fetchone()
                 if row:
@@ -241,11 +215,17 @@ class SemanticCache:
                     )
                     self._conn.commit()
                     return SemanticCacheEntry(
-                        query=row["query"],
+                        query=display_query(row["query"]),
                         result=json.loads(row["result_json"]),
                         timestamp=row["timestamp"],
                         similarity=1.0,
                     )
+
+            # A URL is an exact resource. A vector probe could return a
+            # different page whose tokens sort the same (/a/b vs /b/a), so URL
+            # lookups never fall back to similarity.
+            if url_input:
+                return None
 
             query_embedding = self._compute_embedding(query_str)
             embedding_blob = self._embedding_to_blob(query_embedding)
@@ -264,6 +244,9 @@ class SemanticCache:
                 row = cursor.fetchone()
                 if row is None:
                     return None
+                if not row["query"].startswith(QUERY_KEY_PREFIX):
+                    # Legacy or URL rows are not query candidates.
+                    return None
 
                 distance = row["distance"]
                 if distance is None:
@@ -279,7 +262,7 @@ class SemanticCache:
                 self._conn.commit()
 
             return SemanticCacheEntry(
-                query=row["query"],
+                query=display_query(row["query"]),
                 result=json.loads(row["result_json"]),
                 timestamp=row["timestamp"],
                 similarity=similarity,
@@ -292,14 +275,19 @@ class SemanticCache:
         if not self.enabled:
             return False
         try:
-            normalized = self.normalize_text(query_str, False)
+            key = cache_key(query_str)
+            if is_url(query_str):
+                # URL rows use exact keys only and never take part in vector
+                # similarity, so distinct pages cannot suppress each other.
+                return self._store_url_entry(key, result)
+
             embedding = self._compute_embedding(query_str)
             embedding_blob = self._embedding_to_blob(embedding)
 
             with self._conn_lock:
                 cursor = self._conn.execute(
                     """
-                    SELECT ce.id, ce.result_json, vc.distance
+                    SELECT ce.id, ce.query, ce.result_json, vc.distance
                     FROM vec_cache vc
                     JOIN cache_entries ce ON ce.id = vc.rowid
                     WHERE embedding MATCH ?
@@ -308,6 +296,8 @@ class SemanticCache:
                     (embedding_blob,),
                 )
                 for row in cursor.fetchall():
+                    if not row["query"].startswith(QUERY_KEY_PREFIX):
+                        continue
                     distance = row["distance"]
                     if distance is None:
                         distance = 2.0
@@ -322,18 +312,16 @@ class SemanticCache:
                         return True
 
             with self._conn_lock:
-                cursor = self._conn.execute(
-                    "SELECT id FROM cache_entries WHERE query = ?", (normalized,)
-                )
+                cursor = self._conn.execute("SELECT id FROM cache_entries WHERE query = ?", (key,))
                 old_row = cursor.fetchone()
                 if old_row:
                     old_id = old_row["id"]
-                    self._conn.execute("DELETE FROM vec_cache WHERE rowid = ?", (old_id,))
+                    self._delete_vector_row(old_id)
                     self._conn.execute("DELETE FROM cache_entries WHERE id = ?", (old_id,))
 
                 cursor = self._conn.execute(
                     "INSERT INTO cache_entries (query, result_json, timestamp, last_accessed) VALUES (?, ?, ?, ?)",
-                    (normalized, json.dumps(result), time.time(), time.time()),
+                    (key, json.dumps(result), time.time(), time.time()),
                 )
                 entry_id = cursor.lastrowid
                 self._conn.execute(
@@ -346,6 +334,30 @@ class SemanticCache:
         except Exception as e:
             logger.warning("Failed to store in semantic cache: %s", e)
             return False
+
+    def _store_url_entry(self, key: str, result: dict[str, Any]) -> bool:
+        now = time.time()
+        with self._conn_lock:
+            cursor = self._conn.execute("SELECT id FROM cache_entries WHERE query = ?", (key,))
+            old_row = cursor.fetchone()
+            if old_row:
+                self._delete_vector_row(old_row["id"])
+                self._conn.execute("DELETE FROM cache_entries WHERE id = ?", (old_row["id"],))
+            self._conn.execute(
+                "INSERT INTO cache_entries (query, result_json, timestamp, last_accessed) VALUES (?, ?, ?, ?)",
+                (key, json.dumps(result), now, now),
+            )
+            self._conn.commit()
+        self._maybe_evict()
+        return True
+
+    def _delete_vector_row(self, entry_id: int) -> None:
+        try:
+            self._conn.execute("DELETE FROM vec_cache WHERE rowid = ?", (entry_id,))
+        except sqlite3.OperationalError:
+            # The vector table is created lazily when the model loads, so a
+            # URL-only cache can run without it.
+            pass
 
     def _maybe_evict(self) -> None:
         with self._conn_lock:
@@ -360,7 +372,7 @@ class SemanticCache:
                     )
                     ids_to_delete = [row["id"] for row in cursor.fetchall()]
                     for entry_id in ids_to_delete:
-                        self._conn.execute("DELETE FROM vec_cache WHERE rowid = ?", (entry_id,))
+                        self._delete_vector_row(entry_id)
                         self._conn.execute("DELETE FROM cache_entries WHERE id = ?", (entry_id,))
                     self._conn.commit()
                     logger.info("Evicted %d old semantic cache entries", len(ids_to_delete))
@@ -378,7 +390,10 @@ class SemanticCache:
             return False
         try:
             with self._conn_lock:
-                self._conn.execute("DELETE FROM vec_cache")
+                try:
+                    self._conn.execute("DELETE FROM vec_cache")
+                except sqlite3.OperationalError:
+                    pass
                 self._conn.execute("DELETE FROM cache_entries")
                 self._conn.commit()
             return True
