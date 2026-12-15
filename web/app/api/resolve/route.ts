@@ -314,11 +314,16 @@ export async function POST(request: NextRequest) {
       const cached = await cache.get(cacheDescriptor);
       if (cached) {
         const entry = cached as CachedResolution;
+        const markdown = entry.markdown.slice(0, maxChars);
+        const quality =
+          markdown.length === entry.markdown.length
+            ? entry.quality
+            : scoreContent(markdown, undefined, urlMode ? undefined : rawInput);
         return applySessionCookie(
           NextResponse.json({
-            markdown: entry.markdown.slice(0, maxChars),
+            markdown,
             provider: entry.provider,
-            quality: entry.quality,
+            quality,
             budget: zeroBudgetState(),
             cache_hit: true,
           }),
@@ -349,6 +354,10 @@ export async function POST(request: NextRequest) {
         provider = res.provider;
       }
     }
+
+    // Apply the output limit before scoring, caching, returning, or persisting.
+    // This keeps fresh responses and subsequent cache hits byte-for-byte equal.
+    markdown = markdown.slice(0, maxChars);
 
     // Match the Python cascade: score against the query for query mode;
     // a plain URL resolve has no relevance context to score against.
