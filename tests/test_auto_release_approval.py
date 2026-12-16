@@ -26,6 +26,7 @@ STEP_NAME = "Approve CI runs for the release pull request"
 BOT = "github-actions[bot]"
 HEAD_SHA = "abc123"
 _SAME_REPO = {"full_name": REPO, "fork": False}
+_DEFAULT_HEAD_REPO = object()
 _PR_GUARD_MSG = "failed the bot release PR guard"
 
 GH_STUB = """#!/usr/bin/env bash
@@ -105,8 +106,10 @@ def _pr(
     ref: str = "release/v0.9.9",
     base: str = "main",
     author: str = BOT,
-    head_repo: Any = _SAME_REPO,
+    head_repo: Any = _DEFAULT_HEAD_REPO,
 ) -> dict[str, Any]:
+    if head_repo is _DEFAULT_HEAD_REPO:
+        head_repo = _SAME_REPO
     return {
         "number": 802,
         "head": {"ref": ref, "sha": HEAD_SHA, "repo": head_repo},
