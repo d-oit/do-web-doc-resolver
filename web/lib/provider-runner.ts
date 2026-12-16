@@ -5,6 +5,13 @@ import { ResolutionBudget, hasProviderKey, isPaidProvider } from "@/lib/routing"
 import { queryProviders, urlProviders, ProviderFn, ProviderKeys } from "@/lib/resolvers/index";
 import { searchViaExaMcpWithMistral } from "@/lib/resolvers/query";
 import { truncateChars } from "@/lib/text-limit";
+import {
+  assessmentLimit,
+  createCandidate,
+  fallbackCandidate,
+  pickBetterRejected,
+  type ProviderCandidate,
+} from "@/lib/provider-select";
 
 function nowMs(): number {
   return new Date().getTime();
@@ -192,9 +199,11 @@ export async function runProvidersSequential(
   budget: ResolutionBudget,
   log: Logger,
   observer?: CascadeObserver
-): Promise<{ content: string; provider: string }> {
+): Promise<ProviderCandidate> {
   const mergedKeys = withEnvKeys(keys);
   const seen = new Set<string>();
+  const providerMaxChars = assessmentLimit(maxChars);
+  let bestRejected: ProviderCandidate | null = null;
   for (const name of providerNames) {
     if (seen.has(name)) continue;
     seen.add(name);
@@ -211,7 +220,7 @@ export async function runProvidersSequential(
     observer?.onProviderStart?.(name, paid);
     try {
       const result = await withDeadline(
-        runQueryProvider(name, query, keys, log, maxChars, signal),
+        runQueryProvider(name, query, keys, log, providerMaxChars, signal),
         signal
       );
       const latency = nowMs() - start;
@@ -219,11 +228,16 @@ export async function runProvidersSequential(
       if (result) {
         circuitBreakers.recordSuccess(name);
         observer?.onProviderResult?.(name, true, latency, paid);
-        observer?.onContent?.(name, result);
-        return { content: result, provider: name };
+        const candidate = createCandidate(result, name, query);
+        if (candidate.quality.acceptable) {
+          observer?.onContent?.(name, result);
+          return candidate;
+        }
+        bestRejected = pickBetterRejected(bestRejected, candidate);
+      } else {
+        circuitBreakers.recordFailure(name);
+        observer?.onProviderResult?.(name, false, latency, paid);
       }
-      circuitBreakers.recordFailure(name);
-      observer?.onProviderResult?.(name, false, latency, paid);
     } catch {
       const latency = nowMs() - start;
       budget.complete(latency);
@@ -231,6 +245,7 @@ export async function runProvidersSequential(
       observer?.onProviderResult?.(name, false, latency, paid);
     }
   }
+  if (bestRejected) return fallbackCandidate(bestRejected);
   throw new Error(NO_QUERY_RESULTS);
 }
 
@@ -243,7 +258,7 @@ export async function runProvidersParallel(
   budget: ResolutionBudget,
   log: Logger,
   observer?: CascadeObserver
-): Promise<{ content: string; provider: string }> {
+): Promise<ProviderCandidate> {
   const mergedKeys = withEnvKeys(keys);
   const seen = new Set<string>();
   const reserved: string[] = [];
@@ -264,6 +279,7 @@ export async function runProvidersParallel(
   }
 
   const signal = budget.getSignal();
+  const providerMaxChars = assessmentLimit(maxChars);
   const results = await Promise.all(
     reserved.map(async (name) => {
       const paid = isPaidProvider(name);
@@ -271,7 +287,7 @@ export async function runProvidersParallel(
       observer?.onProviderStart?.(name, paid);
       try {
         const result = await withDeadline(
-          runQueryProvider(name, query, keys, log, maxChars, signal),
+          runQueryProvider(name, query, keys, log, providerMaxChars, signal),
           signal
         );
         const latency = nowMs() - start;
@@ -279,8 +295,11 @@ export async function runProvidersParallel(
         if (result) {
           circuitBreakers.recordSuccess(name);
           observer?.onProviderResult?.(name, true, latency, paid);
-          observer?.onContent?.(name, result);
-          return { content: result, provider: name };
+          const candidate = createCandidate(result, name, query);
+          if (candidate.quality.acceptable) {
+            observer?.onContent?.(name, result);
+          }
+          return candidate;
         }
         circuitBreakers.recordFailure(name);
         observer?.onProviderResult?.(name, false, latency, paid);
@@ -295,12 +314,22 @@ export async function runProvidersParallel(
     })
   );
 
-  const successful = results.filter((r): r is { content: string; provider: string } => r !== null);
-  if (successful.length === 0) {
-    throw new Error(NO_QUERY_RESULTS);
+  const candidates = results.filter((r): r is ProviderCandidate => r !== null);
+  const acceptable = candidates.filter((candidate) => candidate.quality.acceptable);
+  if (acceptable.length === 0) {
+    if (candidates.length === 0) throw new Error(NO_QUERY_RESULTS);
+    return fallbackCandidate(
+      candidates.reduce((best, candidate) => pickBetterRejected(best, candidate))
+    );
   }
-  const combined = combineProviderResults(successful, maxChars);
-  return { content: combined, provider: successful.map((r) => r.provider).join("+") };
+  const providerName = acceptable.map((r) => r.provider).join("+");
+  const assessment = createCandidate(
+    combineProviderResults(acceptable, assessmentLimit(maxChars)),
+    providerName,
+    query
+  );
+  const combined = combineProviderResults(acceptable, maxChars);
+  return { ...assessment, content: combined };
 }
 
 export async function resolveUrl(
@@ -311,9 +340,11 @@ export async function resolveUrl(
   log: Logger,
   providerOrder: string[],
   observer?: CascadeObserver
-): Promise<string> {
+): Promise<ProviderCandidate> {
   const mergedKeys = withEnvKeys(keys);
   const seen = new Set<string>();
+  const providerMaxChars = assessmentLimit(maxChars);
+  let bestRejected: ProviderCandidate | null = null;
   for (const name of providerOrder) {
     if (seen.has(name)) continue;
     seen.add(name);
@@ -330,7 +361,7 @@ export async function resolveUrl(
     observer?.onProviderStart?.(name, paid);
     try {
       const result = await withDeadline(
-        runUrlProvider(name, url, keys, log, maxChars, signal),
+        runUrlProvider(name, url, keys, log, providerMaxChars, signal),
         signal
       );
       const latency = nowMs() - start;
@@ -338,11 +369,16 @@ export async function resolveUrl(
       if (result) {
         circuitBreakers.recordSuccess(name);
         observer?.onProviderResult?.(name, true, latency, paid);
-        observer?.onContent?.(name, result);
-        return result;
+        const candidate = createCandidate(result, name);
+        if (candidate.quality.acceptable) {
+          observer?.onContent?.(name, result);
+          return candidate;
+        }
+        bestRejected = pickBetterRejected(bestRejected, candidate);
+      } else {
+        circuitBreakers.recordFailure(name);
+        observer?.onProviderResult?.(name, false, latency, paid);
       }
-      circuitBreakers.recordFailure(name);
-      observer?.onProviderResult?.(name, false, latency, paid);
     } catch {
       const latency = nowMs() - start;
       budget.complete(latency);
@@ -351,6 +387,7 @@ export async function resolveUrl(
     }
   }
 
+  if (bestRejected) return fallbackCandidate(bestRejected);
   throw new Error(NO_URL_CONTENT);
 }
 
@@ -362,8 +399,8 @@ export async function resolveQuery(
   log: Logger,
   providerOrder: string[],
   observer?: CascadeObserver
-): Promise<string> {
-  const result = await runProvidersSequential(
+): Promise<ProviderCandidate> {
+  return runProvidersSequential(
     query,
     keys,
     providerOrder,
@@ -372,7 +409,6 @@ export async function resolveQuery(
     log,
     observer
   );
-  return result.content;
 }
 
 export function normalizeQueryProviders(providerIds: string[], keys: ProviderKeys): string[] {

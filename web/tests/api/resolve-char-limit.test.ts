@@ -65,6 +65,7 @@ import * as cache from "../../lib/cache";
 import { createSessionToken, SESSION_COOKIE } from "../../lib/session";
 import { Logger } from "../../lib/log";
 import { searchViaSerper } from "../../lib/resolvers/query";
+import { acceptableContent } from "../helpers/acceptable-content";
 
 const LIMIT = 100;
 
@@ -119,6 +120,14 @@ function lastSavedContent(): string {
   return record.content;
 }
 
+function withEmojiPrefix(prefix: string, topic: string): string {
+  const lines = Array.from(
+    { length: 14 },
+    (_, index) => `${topic} boundary detail ${index + 1} for quality checks.`
+  );
+  return `${prefix}\n\n${lines.join("\n")}\n\n[Reference](https://example.com/docs)`;
+}
+
 describe("requested character limit", () => {
   beforeEach(() => {
     cache.clear();
@@ -140,9 +149,12 @@ describe("requested character limit", () => {
   it("limits parallel results and shares the budget across headings", async () => {
     vi.stubEnv("EXA_API_KEY", "test-exa");
     vi.stubEnv("TAVILY_API_KEY", "test-tavily");
-    state.queryContent.set("exa", "A".repeat(100));
-    state.queryContent.set("wikipedia", "B".repeat(100));
-    state.queryContent.set("tavily", "C".repeat(100));
+    state.queryContent.set("exa", acceptableContent("exa content", "parallel limit"));
+    state.queryContent.set(
+      "wikipedia",
+      acceptableContent("wikipedia content", "parallel limit")
+    );
+    state.queryContent.set("tavily", acceptableContent("tavily content", "parallel limit"));
 
     const { response, data } = await resolve({
       query: "parallel limit",
@@ -171,7 +183,10 @@ describe("requested character limit", () => {
 
   it("limits a single Serper response at the character boundary", async () => {
     vi.stubEnv("SERPER_API_KEY", "test-serper");
-    state.queryContent.set("serper", "s".repeat(49) + "😀".repeat(60));
+    state.queryContent.set(
+      "serper",
+      withEmojiPrefix("s".repeat(49) + "😀".repeat(60), "single serper limit")
+    );
 
     const { response, data } = await resolve({
       query: "single serper limit",
@@ -188,7 +203,10 @@ describe("requested character limit", () => {
   });
 
   it("limits a URL response without splitting an emoji", async () => {
-    state.urlContent.set("direct_fetch", "u".repeat(49) + "😀".repeat(60));
+    state.urlContent.set(
+      "direct_fetch",
+      withEmojiPrefix("u".repeat(49) + "😀".repeat(60), "documentation page extraction")
+    );
 
     const { token } = createSessionToken();
     const { response, data } = await resolve(

@@ -18,6 +18,7 @@ export type ResolveStreamEvent =
       quality: QualityScore | null;
       budget: BudgetState | null;
       cache_hit: boolean;
+      fallback?: boolean;
     }
   | { event: "error"; error: string };
 
@@ -64,6 +65,7 @@ export function parseStreamEvent(line: string): ResolveStreamEvent | null {
         quality: asRecord(record.quality) as unknown as QualityScore | null,
         budget: asRecord(record.budget) as unknown as BudgetState | null,
         cache_hit: Boolean(record.cache_hit),
+        fallback: Boolean(record.fallback),
       };
     case "error":
       return { event: "error", error: typeof record.error === "string" ? record.error : "Resolve failed" };

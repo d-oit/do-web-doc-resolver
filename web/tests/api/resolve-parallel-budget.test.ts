@@ -8,7 +8,9 @@ const providerState = vi.hoisted(() => ({
   handlers: new Map<string, ProviderHandler>(),
 }));
 
-vi.mock("../../lib/resolvers/index", () => {
+vi.mock("../../lib/resolvers/index", async () => {
+  const { acceptableContent } = await import("../helpers/acceptable-content");
+
   function isUrl(input: string): boolean {
     return /^https?:\/\//i.test(input.trim());
   }
@@ -24,7 +26,7 @@ vi.mock("../../lib/resolvers/index", () => {
       providerState.calls.push({ provider: name, signal });
       const handler = providerState.handlers.get(name);
       if (handler) return handler(query, signal);
-      return `${name} usable documentation content for ${query}`;
+      return acceptableContent(`${name} usable documentation content`, query);
     };
   }
 
@@ -64,6 +66,7 @@ import { runProvidersSequential } from "../../lib/provider-runner";
 import { POST } from "../../app/api/resolve/route";
 import * as cache from "../../lib/cache";
 import { createSessionToken, SESSION_COOKIE } from "../../lib/session";
+import { acceptableContent } from "../helpers/acceptable-content";
 
 interface ResolveBody {
   query: string;
@@ -181,9 +184,12 @@ describe("parallel provider budget reservations", () => {
     providerState.handlers.set("exa", () => new Promise<string | null>(() => undefined));
     providerState.handlers.set(
       "wikipedia",
-      () =>
+      (query) =>
         new Promise<string | null>((resolve) => {
-          setTimeout(() => resolve("wikipedia completed before deadline"), 1500);
+          setTimeout(
+            () => resolve(acceptableContent("wikipedia completed before deadline", query)),
+            1500
+          );
         })
     );
 
