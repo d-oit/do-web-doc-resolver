@@ -2,6 +2,7 @@ import { classifyError } from "@/lib/errors";
 import { Logger } from "@/lib/log";
 import { truncateChars } from "@/lib/text-limit";
 import { MAX_CHARS, MIN_CHARS } from "./url";
+import { decodeExaMcpResponse } from "./exa-mcp";
 import { fetchWithTimeout } from "./http";
 import { formatSourceLinks, hasSearchEvidence, MistralHttpError, runMistralConversation } from "./mistral";
 
@@ -30,23 +31,18 @@ export async function searchViaExaMcp(query: string, log: Logger, maxChars: numb
       log.info("failure", "exa_mcp", { status: res.status, latencyMs: Date.now() - start, errorType: err.type });
       return null;
     }
-    const text = await res.text();
-    for (const line of text.split("\n")) {
-      if (line.startsWith("data: ")) {
-        try {
-          const data = JSON.parse(line.slice(6));
-          if (data.result?.content) {
-            const content = data.result.content[0]?.text;
-            if (content && content.length > MIN_CHARS) {
-              log.info("success", "exa_mcp", { latencyMs: Date.now() - start, chars: content.length });
-              return truncateChars(content, maxChars);
-            }
-          }
-        } catch { /* ignore */ }
-      }
+    const outcome = await decodeExaMcpResponse(res, mcpRequest.id);
+    if (outcome.kind === "error") {
+      log.info("failure", "exa_mcp", { latencyMs: Date.now() - start, reason: outcome.reason });
+      return null;
     }
-    log.info("failure", "exa_mcp", { latencyMs: Date.now() - start, reason: "no_content" });
-    return null;
+    const content = outcome.text;
+    if (content.length <= MIN_CHARS) {
+      log.info("failure", "exa_mcp", { latencyMs: Date.now() - start, reason: "thin_content" });
+      return null;
+    }
+    log.info("success", "exa_mcp", { latencyMs: Date.now() - start, chars: content.length });
+    return truncateChars(content, maxChars);
   } catch {
     log.info("failure", "exa_mcp", { latencyMs: Date.now() - start });
     return null;
