@@ -169,4 +169,46 @@ describe("/api/records route", () => {
 
     expect(response.status).toBe(201);
   });
+
+  it("preserves sanitized structured sources on a saved record", async () => {
+    const { request, sessionId } = withSession("POST");
+    const response = await POST(
+      new NextRequest("http://localhost/api/records", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: request.headers.get("cookie") || "" },
+        body: JSON.stringify({
+          query: "sourced record",
+          content: "ok",
+          sources: [
+            { title: "Docs", url: "https://example.com/docs", provider: "tavily" },
+            { title: "Bad", url: "javascript:alert(1)", provider: "tavily" },
+          ],
+        }),
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(records.save).toHaveBeenCalledWith(
+      sessionId,
+      expect.objectContaining({
+        sources: [{ title: "Docs", url: "https://example.com/docs", provider: "tavily" }],
+      })
+    );
+  });
+
+  it("rejects invalid structured sources", async () => {
+    const response = await POST(
+      postRequest({ query: "bad sources", sources: [{ title: "Missing URL" }] })
+    );
+
+    expect(response.status).toBe(400);
+    expect(records.save).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid JSON bodies", async () => {
+    const response = await POST(postRequest("not-json"));
+
+    expect(response.status).toBe(400);
+    expect(records.save).not.toHaveBeenCalled();
+  });
 });

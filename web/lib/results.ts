@@ -1,3 +1,4 @@
+// biome-ignore-all lint/correctness/useQwikValidLexicalScope: Result and source helpers are not Qwik $() scopes.
 export interface ProviderResult {
   id: string;
   title: string;
@@ -341,7 +342,10 @@ export const formatMarkdownWithSources = (markdown: string, sources: unknown, fa
   const links = sanitizeSourceLinks(sources, fallbackProvider);
   if (links.length === 0) return markdown;
   const lines = links.map((source) => {
-    const title = source.title.replace(/[\[\]]/g, "\\$&").replace(/\s+/g, " ");
+    const title = source.title
+      .replace(/\\/g, "\\\\")
+      .replace(/[\[\]]/g, "\\$&")
+      .replace(/\s+/g, " ");
     return `- [${title}](${source.url}) — ${source.provider}`;
   });
   const body = markdown.replace(/\s+$/u, "");

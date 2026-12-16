@@ -29,8 +29,8 @@ export function SourceLinks({ sources }: SourceLinksProps) {
     >
       <h2 className="text-[10px] uppercase tracking-[0.1em] text-text-muted mb-2">Sources</h2>
       <ul className="flex flex-col gap-1">
-        {safeSources.map((source, index) => (
-          <li key={`${source.url}-${index}`} className="flex flex-wrap items-baseline gap-2">
+        {safeSources.map((source) => (
+          <li key={`${source.url}|${source.provider}`} className="flex flex-wrap items-baseline gap-2">
             <a
               href={source.url}
               target="_blank"

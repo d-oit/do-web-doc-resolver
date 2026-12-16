@@ -1,3 +1,4 @@
+// biome-ignore-all lint/correctness/useQwikValidLexicalScope: Home handlers are not Qwik $() scopes.
 "use client";
 
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
@@ -349,7 +350,9 @@ export default function Home() {
     try {
       await navigator.clipboard.writeText(formatMarkdownWithSources(result, sources, sourceProvider ?? undefined));
       setCopiedWithSources(true);
-      setTimeout(() => setCopiedWithSources(false), 2000);
+      setTimeout(() => {
+        setCopiedWithSources(false);
+      }, 2000);
     } catch (err) {
       console.error("Failed to copy with sources:", err);
     }

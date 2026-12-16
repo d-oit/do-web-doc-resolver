@@ -8,7 +8,7 @@ interface MetadataBarProps {
   viewRaw: boolean;
   setViewRaw(view: boolean): void;
   handleCopyResult(): void;
-  handleCopyWithSources(): void;
+  handleCopyWithSources: () => void;
   copied: boolean;
   copiedWithSources: boolean;
   hasSources: boolean;

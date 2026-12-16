@@ -31,13 +31,13 @@ interface MainContentProps {
   parsedResults: ProviderResult[];
   setParsedResults(results: ProviderResult[]): void;
   sources: SourceLink[];
-  setSources(sources: SourceLink[]): void;
+  setSources: (sources: SourceLink[]) => void;
   viewRaw: boolean;
   setViewRaw(view: boolean): void;
   helpfulIds: Set<string>;
   toggleHelpful(id: string): void;
   handleCopyResult(): void;
-  handleCopyWithSources(): void;
+  handleCopyWithSources: () => void;
   handleCardCopy(value: string): void;
   copied: boolean;
   copiedWithSources: boolean;
