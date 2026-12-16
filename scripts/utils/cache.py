@@ -108,6 +108,12 @@ def _clear_inflight() -> None:
     _inflight_requests = {}
 
 
+# Bump when an unaffected provider's result shape changes without a new source
+# name, so stale entries cannot satisfy a stricter retrieval contract.
+EVIDENCE_CACHE_VERSION = "v2"
+_EVIDENCE_SOURCES = frozenset({"mistral_browser", "mistral_websearch"})
+
+
 def _cache_key(input_str: str, source: str) -> str:
     from scripts.utils.urls import is_url, normalize_query, normalize_url
 
@@ -117,7 +123,8 @@ def _cache_key(input_str: str, source: str) -> str:
     else:
         normalized = normalize_query(input_str)
 
-    hash_input = f"{source}:{normalized}"
+    version = f":{EVIDENCE_CACHE_VERSION}" if source in _EVIDENCE_SOURCES else ""
+    hash_input = f"{source}{version}:{normalized}"
     return hashlib.sha256(hash_input.encode()).hexdigest()
 
 

@@ -2,40 +2,10 @@ import { classifyError } from "@/lib/errors";
 import { Logger } from "@/lib/log";
 import { truncateChars } from "@/lib/text-limit";
 import { MAX_CHARS, MIN_CHARS } from "./url";
+import { fetchWithTimeout } from "./http";
+import { formatSourceLinks, hasSearchEvidence, MistralHttpError, runMistralConversation } from "./mistral";
 
 export { MAX_CHARS, MIN_CHARS } from "./url";
-
-const ALLOWED_QUERY_HOSTS = new Set([
-  "mcp.exa.ai",
-  "api.exa.ai",
-  "google.serper.dev",
-  "api.tavily.com",
-  "r.jina.ai",
-  "api.mistral.ai",
-  "en.wikipedia.org",
-  "api.search.brave.com",
-  "api.mojeek.com",
-]);
-
-async function fetchWithTimeout(
-  url: string,
-  options: RequestInit,
-  signal?: AbortSignal,
-  timeoutMs = 15000
-): Promise<Response> {
-  const parsed = new URL(url);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const combined = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
-  try {
-    if (ALLOWED_QUERY_HOSTS.has(parsed.hostname)) {
-      return await fetch(url, { ...options, signal: combined });
-    }
-    throw new Error(`Blocked provider host: ${parsed.hostname}`);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 export async function searchViaExaMcp(query: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
   const start = Date.now();
@@ -239,29 +209,33 @@ export async function searchViaMistralWeb(query: string, apiKey: string, log: Lo
   const start = Date.now();
   log.info("attempt", "mistral_websearch", { query: query.slice(0, 80) });
   try {
-    const res = await fetchWithTimeout("https://api.mistral.ai/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "mistral-small-latest",
-        messages: [{ role: "user", content: `Research this topic and provide comprehensive, well-sourced information as markdown: ${query}` }],
-        max_tokens: 4000,
-      }),
-    }, signal, 25000);
-    if (!res.ok) {
-      const err = classifyError("mistral_websearch", new Error(`HTTP ${res.status}`), res.status);
-      log.info("failure", "mistral_websearch", { status: res.status, latencyMs: Date.now() - start, errorType: err.type });
+    const evidence = await runMistralConversation({
+      apiKey,
+      agentName: "web-searcher",
+      instructions: "Search the web and answer with concise markdown. Cite retrieved sources.",
+      inputs: `Research this topic and provide comprehensive, well-sourced information as markdown: ${query}`,
+      signal,
+      request: (url, init) => fetchWithTimeout(url, init, signal, 25000),
+    });
+    if (!hasSearchEvidence(evidence)) {
+      log.info("failure", "mistral_websearch", { latencyMs: Date.now() - start, reason: "no_retrieval_evidence" });
       return null;
     }
-    const data = await res.json();
-    const content = data?.choices?.[0]?.message?.content;
-    if (content && content.length > MIN_CHARS) {
-      log.info("success", "mistral_websearch", { latencyMs: Date.now() - start, chars: content.length });
-      return truncateChars(content, maxChars);
+    const content = evidence.text + formatSourceLinks(evidence.references);
+    if (content.length <= MIN_CHARS) {
+      log.info("failure", "mistral_websearch", { latencyMs: Date.now() - start, reason: "thin_content" });
+      return null;
     }
-    return null;
-  } catch {
-    log.info("failure", "mistral_websearch", { latencyMs: Date.now() - start });
+    log.info("success", "mistral_websearch", { latencyMs: Date.now() - start, chars: content.length });
+    return truncateChars(content, maxChars);
+  } catch (error) {
+    const status = error instanceof MistralHttpError ? error.status : undefined;
+    if (status !== undefined) {
+      const err = classifyError("mistral_websearch", new Error(`HTTP ${status}`), status);
+      log.info("failure", "mistral_websearch", { status, latencyMs: Date.now() - start, errorType: err.type });
+    } else {
+      log.info("failure", "mistral_websearch", { latencyMs: Date.now() - start });
+    }
     return null;
   }
 }

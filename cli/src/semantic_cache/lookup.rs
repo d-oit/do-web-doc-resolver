@@ -60,7 +60,8 @@ impl SemanticCache {
         let key = Self::cache_key(query);
         let kind = super::normalize::key_kind(&key);
         let is_current = |metadata: &HashMap<String, Value>, expected: &str| -> bool {
-            metadata.get("cache_version").and_then(|v| v.as_str()) == Some("2")
+            metadata.get("cache_version").and_then(|v| v.as_str())
+                == Some(super::normalize::CACHE_METADATA_VERSION)
                 && metadata.get("kind").and_then(|v| v.as_str()) == Some(expected)
         };
 

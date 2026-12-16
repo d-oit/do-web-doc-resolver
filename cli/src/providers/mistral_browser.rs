@@ -1,9 +1,10 @@
 //! Mistral browser provider.
 //!
-//! Uses Mistral agent with web search tool to extract URL content.
-//! Requires two-step process: create agent with web_search tool, then start conversation.
+//! Uses a Mistral agent with the web_search tool to extract URL content and
+//! requires tool_reference evidence for the requested page before returning.
 
 use crate::error::{ResolverError, detect_error_type};
+use crate::providers::mistral_evidence::{ConversationEvidence, ConversationResponse};
 use crate::providers::shared_client::get_client;
 use crate::types::ResolvedResult;
 use async_trait::async_trait;
@@ -46,6 +47,25 @@ impl Default for MistralBrowserProvider {
     }
 }
 
+fn browser_result_from_evidence(
+    url: &str,
+    evidence: &ConversationEvidence,
+) -> Result<ResolvedResult, ResolverError> {
+    if !evidence.has_page_evidence(url) {
+        return Err(ResolverError::Provider(
+            "Mistral browser returned no evidence for the requested URL".to_string(),
+        ));
+    }
+    let matching = evidence.matching_references(url);
+    let content = format!("{}{}", evidence.text, evidence.format_sources(&matching));
+    let mut result = ResolvedResult::new(url, Some(content), "mistral_browser", 0.85);
+    result.validated_links = matching
+        .iter()
+        .map(|reference| reference.url.clone())
+        .collect();
+    Ok(result)
+}
+
 #[async_trait]
 impl crate::providers::UrlProvider for MistralBrowserProvider {
     fn name(&self) -> &str {
@@ -78,7 +98,9 @@ impl crate::providers::UrlProvider for MistralBrowserProvider {
                 model: "mistral-small-latest",
                 name: "url-extractor",
                 instructions: "Extract and summarize content from web pages. Return clean markdown.",
-                tools: vec![AgentTool { tool_type: "web_search" }],
+                tools: vec![AgentTool {
+                    tool_type: "web_search",
+                }],
             })
             .send()
             .await
@@ -124,34 +146,18 @@ impl crate::providers::UrlProvider for MistralBrowserProvider {
             .await
             .map_err(|e| ResolverError::Network(e.to_string()))?;
 
-        let content = if conv_response.status().is_success() {
+        let result = if conv_response.status().is_success() {
             let conv: ConversationResponse = conv_response
                 .json()
                 .await
                 .map_err(|e| ResolverError::Parse(e.to_string()))?;
-
-            // Extract text from message.output entries
-            conv.outputs
-                .into_iter()
-                .filter(|o| o.entry_type.as_deref() == Some("message.output"))
-                .filter_map(|o| o.content)
-                .flatten()
-                .filter_map(|part| {
-                    if part.part_type.as_deref() == Some("text") {
-                        part.text
-                    } else {
-                        None
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
+            browser_result_from_evidence(url, &conv.evidence())
         } else {
-            // Cleanup on failure
-            if let Err(e) = self.delete_agent(&agent_id, api_key).await {
-                tracing::warn!("Failed to delete Mistral agent {}: {}", agent_id, e);
+            if conv_response.status() == 429 {
+                self.set_rate_limited(true);
             }
             let error_text = conv_response.text().await.unwrap_or_default();
-            return Err(detect_error_type(&error_text));
+            Err(detect_error_type(&error_text))
         };
 
         // Step 3: Cleanup - delete the agent
@@ -159,12 +165,7 @@ impl crate::providers::UrlProvider for MistralBrowserProvider {
             tracing::warn!("Failed to delete Mistral agent {}: {}", agent_id, e);
         }
 
-        Ok(ResolvedResult::new(
-            url,
-            Some(content),
-            "mistral_browser",
-            0.85,
-        ))
+        result
     }
 }
 
@@ -206,34 +207,75 @@ struct StartConversationRequest {
     inputs: String,
 }
 
-#[derive(Debug, Deserialize)]
-struct ConversationResponse {
-    #[serde(default)]
-    outputs: Vec<ConversationOutput>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ConversationOutput {
-    #[serde(rename = "type")]
-    entry_type: Option<String>,
-    content: Option<Vec<ContentPart>>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ContentPart {
-    #[serde(rename = "type")]
-    part_type: Option<String>,
-    text: Option<String>,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::providers::UrlProvider;
+    use crate::providers::mistral_evidence::ConversationResponse;
+
+    fn evidence(json: &str) -> ConversationEvidence {
+        serde_json::from_str::<ConversationResponse>(json)
+            .expect("fixture")
+            .evidence()
+    }
 
     #[test]
     fn test_provider_name() {
         let provider = MistralBrowserProvider::new();
         assert_eq!(provider.name(), "mistral_browser");
+    }
+
+    #[test]
+    fn unrelated_page_evidence_is_rejected() {
+        let evidence = evidence(
+            r#"{"outputs": [
+                {"type": "tool.execution", "name": "web_search"},
+                {"type": "message.output", "content": [
+                    {"type": "text", "text": "Content from another page."},
+                    {"type": "tool_reference", "tool": "web_search",
+                     "title": "Other", "url": "https://other.example.org/page"}
+                ]}
+            ]}"#,
+        );
+        assert!(browser_result_from_evidence("https://docs.example.org/guide", &evidence).is_err());
+    }
+
+    #[test]
+    fn matching_page_evidence_is_accepted() {
+        let evidence = evidence(
+            r#"{"outputs": [
+                {"type": "tool.execution", "name": "web_search"},
+                {"type": "message.output", "content": [
+                    {"type": "text", "text": "Extracted page content."},
+                    {"type": "tool_reference", "tool": "web_search",
+                     "title": "Guide", "url": "https://docs.example.org/guide/"}
+                ]}
+            ]}"#,
+        );
+        let result = browser_result_from_evidence("https://docs.example.org/guide", &evidence)
+            .expect("matching evidence must be accepted");
+        assert_eq!(result.source, "mistral_browser");
+        assert!(
+            result
+                .validated_links
+                .contains(&"https://docs.example.org/guide/".to_string())
+        );
+        assert!(
+            result
+                .content
+                .as_deref()
+                .unwrap_or("")
+                .contains("Extracted page content.")
+        );
+    }
+
+    #[test]
+    fn completion_without_tool_evidence_is_rejected() {
+        let evidence = evidence(
+            r#"{"outputs": [{"type": "message.output", "content": [
+                {"type": "text", "text": "Plausible page content for https://docs.example.org/guide"}
+            ]}]}"#,
+        );
+        assert!(browser_result_from_evidence("https://docs.example.org/guide", &evidence).is_err());
     }
 }
