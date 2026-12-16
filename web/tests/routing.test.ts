@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { planProviderOrder } from "../lib/routing";
 
 describe("planProviderOrder with mistral key", () => {
-  it("excludes duckduckgo when mistral key is set", () => {
+  it("keeps duckduckgo as a free fallback when mistral key is set", () => {
     const order = planProviderOrder({
       isUrl: false,
       keys: { MISTRAL_API_KEY: "test-key" },
     });
 
-    expect(order).not.toContain("duckduckgo");
+    expect(order).toContain("duckduckgo");
   });
 
   it("puts mistral_websearch before other query providers", () => {
