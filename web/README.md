@@ -79,6 +79,8 @@ After a successful resolution:
 | Variable | Required | Description | Default |
 |---|---|---|---|
 | `SERPER_API_KEY` | No | Google search via Serper | — |
+| `BRAVE_API_KEY` | No | Brave Web Search (free monthly credits) | — |
+| `MOJEEK_API_KEY` | No | Mojeek Search API | — |
 | `TAVILY_API_KEY` | No | Tavily comprehensive search | — |
 | `EXA_API_KEY` | No | Exa neural search | — |
 | `FIRECRAWL_API_KEY` | No | Firecrawl deep extraction | — |
@@ -91,7 +93,7 @@ After a successful resolution:
 | `RATE_LIMIT_FAILURE_MODE` | No | Store-failure policy: `fail-closed` (blocks when the counter backend is down) or `fail-open` | `fail-closed` |
 | `RATE_LIMIT_GLOBAL_MAX` | No | Shared global provider requests per minute (all clients) | `600` |
 
-**Note**: All API keys are optional. The resolver works with free providers (Jina Reader, DuckDuckGo, direct fetch).
+**Note**: All API keys are optional. The resolver works with free providers (Jina Reader, Wikipedia, DuckDuckGo, direct fetch).
 
 ### Rate limiting
 

@@ -13,18 +13,21 @@ export const PROVIDERS: UiProvider[] = [
   { id: "exa_mcp", label: "Exa MCP", free: true, type: "query" },
   { id: "exa", label: "Exa SDK", free: false, sourceKey: "exa", type: "query" },
   { id: "tavily", label: "Tavily", free: false, type: "query" },
+  { id: "brave", label: "Brave", free: false, type: "query" },
   { id: "serper", label: "Serper", free: false, type: "query" },
+  { id: "mojeek", label: "Mojeek", free: false, type: "query" },
   { id: "firecrawl", label: "Firecrawl", free: false, type: "url" },
   { id: "mistral", label: "Mistral", free: false, sourceKey: "mistral", type: "both" },
+  { id: "wikipedia", label: "Wikipedia", free: true, type: "query" },
   { id: "duckduckgo", label: "DuckDuckGo", free: true, type: "query" },
 ];
 
 // Profiles with providers in cascade order
 export const PROFILES: Array<{ id: ProfileId; label: string; providers: string[] }> = [
-  { id: "free", label: "Free", providers: ["exa_mcp", "duckduckgo"] },
+  { id: "free", label: "Free", providers: ["exa_mcp", "wikipedia", "duckduckgo"] },
   { id: "fast", label: "Fast", providers: ["exa_mcp", "serper"] },
-  { id: "balanced", label: "Balanced", providers: ["exa_mcp", "tavily", "serper", "firecrawl", "duckduckgo"] },
-  { id: "quality", label: "Quality", providers: ["exa_mcp", "exa", "tavily", "serper", "firecrawl", "mistral", "duckduckgo"] },
+  { id: "balanced", label: "Balanced", providers: ["exa_mcp", "tavily", "brave", "serper", "mojeek", "firecrawl", "wikipedia", "duckduckgo"] },
+  { id: "quality", label: "Quality", providers: ["exa_mcp", "exa", "tavily", "brave", "serper", "mojeek", "firecrawl", "mistral", "wikipedia", "duckduckgo"] },
   { id: "custom", label: "Custom", providers: [] },
 ];
 

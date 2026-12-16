@@ -55,6 +55,9 @@ DEFAULT_RETRY_DELAY_SECONDS: float = float(_env("WEB_RESOLVER_RETRY_DELAY", 5.0)
 EXA_RESULTS: int = int(_env("WEB_RESOLVER_EXA_RESULTS", 5, "exa_results"))
 TAVILY_RESULTS: int = int(_env("WEB_RESOLVER_TAVILY_RESULTS", 5, "tavily_results"))
 DDG_RESULTS: int = int(_env("WEB_RESOLVER_DDG_RESULTS", 5, "ddg_results"))
+BRAVE_RESULTS: int = int(_env("WEB_RESOLVER_BRAVE_RESULTS", 5, "brave_results"))
+MOJEEK_RESULTS: int = int(_env("WEB_RESOLVER_MOJEEK_RESULTS", 5, "mojeek_results"))
+WIKIPEDIA_RESULTS: int = int(_env("WEB_RESOLVER_WIKIPEDIA_RESULTS", 5, "wikipedia_results"))
 
 CACHE_DIR: str = os.path.expanduser(
     os.getenv("WEB_RESOLVER_CACHE_DIR", "~/.cache/do-web-doc-resolver")
@@ -70,6 +73,9 @@ TIERED_TTL: dict[str, int] = {
     "jina": 7200,
     "mistral": 28800,
     "duckduckgo": 3600,
+    "brave": 7200,
+    "mojeek": 7200,
+    "wikipedia": 3600,
     "llms_txt": 28800,
     "synthesis": 43200,
     "default": 3600,

@@ -26,6 +26,7 @@ from scripts.providers_impl import (
     _is_rate_limited,
     _rate_limits,
     _set_rate_limit,
+    resolve_with_brave,
     resolve_with_docling,
     resolve_with_duckduckgo,
     resolve_with_exa,
@@ -34,11 +35,13 @@ from scripts.providers_impl import (
     resolve_with_jina,
     resolve_with_mistral_browser,
     resolve_with_mistral_websearch,
+    resolve_with_mojeek,
     resolve_with_ocr,
     resolve_with_scrim,
     resolve_with_serper,
     resolve_with_tavily,
     resolve_with_visual_clip,
+    resolve_with_wikipedia,
 )
 from scripts.semantic_cache import get_semantic_cache
 from scripts.state import circuit_breakers, routing_memory
@@ -178,6 +181,9 @@ def resolve_direct(
             else None
         ),
         ProviderType.SERPER: resolve_with_serper,
+        ProviderType.BRAVE: resolve_with_brave,
+        ProviderType.MOJEEK: resolve_with_mojeek,
+        ProviderType.WIKIPEDIA: resolve_with_wikipedia,
         ProviderType.DOCLING: resolve_with_docling,
         ProviderType.OCR: resolve_with_ocr,
         ProviderType.VISUAL_CLIP: resolve_with_visual_clip,

@@ -69,30 +69,48 @@ describe("keys", () => {
       expect(result.serper).toBe("none");
     });
 
-    it("always returns 'free' for exa_mcp and duckduckgo", () => {
+    it("always returns 'free' for exa_mcp, wikipedia, and duckduckgo", () => {
       const result = resolveKeySource({}, {});
       expect(result.exa_mcp).toBe("free");
+      expect(result.wikipedia).toBe("free");
       expect(result.duckduckgo).toBe("free");
     });
 
-    it("returns 'free' for exa_mcp and duckduckgo regardless of other keys", () => {
+    it("returns 'free' for exa_mcp, wikipedia, and duckduckgo regardless of other keys", () => {
       const result = resolveKeySource(
         { exa_api_key: "exa-local", serper_api_key: "sk-123" },
         { tavily: true, firecrawl: true }
       );
       expect(result.exa_mcp).toBe("free");
+      expect(result.wikipedia).toBe("free");
       expect(result.duckduckgo).toBe("free");
+    });
+
+    it("resolves brave and mojeek keys from local or server", () => {
+      const local = resolveKeySource(
+        { brave_api_key: "brave-local" },
+        { brave: false, mojeek: true }
+      );
+      expect(local.brave).toBe("local");
+      expect(local.mojeek).toBe("server");
+
+      const none = resolveKeySource({}, { brave: false, mojeek: false });
+      expect(none.brave).toBe("none");
+      expect(none.mojeek).toBe("none");
     });
 
     it("handles empty inputs", () => {
       const result = resolveKeySource({}, {});
       expect(result).toEqual({
         serper: "none",
+        brave: "none",
+        mojeek: "none",
         tavily: "none",
         exa: "none",
         firecrawl: "none",
         mistral: "none",
         exa_mcp: "free",
+        wikipedia: "free",
         duckduckgo: "free",
       });
     });

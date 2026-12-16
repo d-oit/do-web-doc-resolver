@@ -5,12 +5,14 @@ Provider implementations for the Web Doc Resolver.
 import threading
 import time
 
+from scripts.providers.brave import resolve_with_brave
 from scripts.providers.docling import resolve_with_docling, resolve_with_ocr
 from scripts.providers.duckduckgo import resolve_with_duckduckgo
 from scripts.providers.exa import resolve_with_exa, resolve_with_exa_mcp
 from scripts.providers.firecrawl import resolve_with_firecrawl
 from scripts.providers.jina import resolve_with_jina
 from scripts.providers.mistral import resolve_with_mistral_browser, resolve_with_mistral_websearch
+from scripts.providers.mojeek import resolve_with_mojeek
 from scripts.providers.scrim import resolve_with_scrim, resolve_with_scrim_async
 from scripts.providers.serper import resolve_with_serper
 from scripts.providers.stealth import resolve_with_stealth
@@ -19,6 +21,7 @@ from scripts.providers.visual_clip import (
     resolve_with_visual_clip,
     resolve_with_visual_clip_async,
 )
+from scripts.providers.wikipedia import resolve_with_wikipedia
 
 # Rate limiting functions
 _rate_limits: dict[str, float] = {}
@@ -55,6 +58,9 @@ __all__ = [
     "resolve_with_tavily",
     "resolve_with_serper",
     "resolve_with_duckduckgo",
+    "resolve_with_brave",
+    "resolve_with_mojeek",
+    "resolve_with_wikipedia",
     "resolve_with_firecrawl",
     "resolve_with_mistral_browser",
     "resolve_with_mistral_websearch",

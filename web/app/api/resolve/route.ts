@@ -39,6 +39,8 @@ function withEnvKeys(keys: ProviderKeys): ProviderKeys {
   const merged: ProviderKeys = { ...keys };
   if (!merged.EXA_API_KEY && process.env.EXA_API_KEY) merged.EXA_API_KEY = process.env.EXA_API_KEY;
   if (!merged.SERPER_API_KEY && process.env.SERPER_API_KEY) merged.SERPER_API_KEY = process.env.SERPER_API_KEY;
+  if (!merged.BRAVE_API_KEY && process.env.BRAVE_API_KEY) merged.BRAVE_API_KEY = process.env.BRAVE_API_KEY;
+  if (!merged.MOJEEK_API_KEY && process.env.MOJEEK_API_KEY) merged.MOJEEK_API_KEY = process.env.MOJEEK_API_KEY;
   if (!merged.TAVILY_API_KEY && process.env.TAVILY_API_KEY) merged.TAVILY_API_KEY = process.env.TAVILY_API_KEY;
   if (!merged.FIRECRAWL_API_KEY && process.env.FIRECRAWL_API_KEY) merged.FIRECRAWL_API_KEY = process.env.FIRECRAWL_API_KEY;
   if (!merged.MISTRAL_API_KEY && process.env.MISTRAL_API_KEY) merged.MISTRAL_API_KEY = process.env.MISTRAL_API_KEY;
@@ -55,6 +57,10 @@ function extractUserKeys(body: unknown): ProviderKeys {
 
   const serper = readString(bodyRecord.serper_api_key);
   if (serper) keys.SERPER_API_KEY = serper;
+  const brave = readString(bodyRecord.brave_api_key);
+  if (brave) keys.BRAVE_API_KEY = brave;
+  const mojeek = readString(bodyRecord.mojeek_api_key);
+  if (mojeek) keys.MOJEEK_API_KEY = mojeek;
   const tavily = readString(bodyRecord.tavily_api_key);
   if (tavily) keys.TAVILY_API_KEY = tavily;
   const exa = readString(bodyRecord.exa_api_key);
@@ -93,7 +99,7 @@ async function runQueryProvider(
     return searchViaExaMcpWithMistral(query, mergedKeys.MISTRAL_API_KEY || "", log, maxChars);
   }
   // Validate provider against allowlist before dynamic dispatch
-  const allowedProviders = ["exa_mcp", "exa", "serper", "tavily", "duckduckgo", "mistral_websearch"];
+  const allowedProviders = ["exa_mcp", "exa", "serper", "brave", "mojeek", "wikipedia", "tavily", "duckduckgo", "mistral_websearch"];
   if (!allowedProviders.includes(provider)) return null;
   const fn = queryProviders[provider];
   if (!fn) return null;
