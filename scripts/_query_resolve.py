@@ -8,12 +8,15 @@ import scripts.routing
 from scripts._cascade import cascade_stream
 from scripts.models import Profile, ProviderType, ReadonlyResolverProtocol, ResolveMetrics
 from scripts.providers_impl import (
+    resolve_with_brave,
     resolve_with_duckduckgo,
     resolve_with_exa,
     resolve_with_exa_mcp,
     resolve_with_mistral_websearch,
+    resolve_with_mojeek,
     resolve_with_serper,
     resolve_with_tavily,
+    resolve_with_wikipedia,
 )
 from scripts.semantic_cache import get_semantic_cache
 from scripts.state import circuit_breakers as _circuit_breakers
@@ -112,6 +115,9 @@ def resolve_query_stream(
         "exa": (ProviderType.EXA, lambda: resolve_with_exa(query, max_chars)),
         "tavily": (ProviderType.TAVILY, lambda: resolve_with_tavily(query, max_chars)),
         "serper": (ProviderType.SERPER, lambda: resolve_with_serper(query, max_chars)),
+        "brave": (ProviderType.BRAVE, lambda: resolve_with_brave(query, max_chars)),
+        "mojeek": (ProviderType.MOJEEK, lambda: resolve_with_mojeek(query, max_chars)),
+        "wikipedia": (ProviderType.WIKIPEDIA, lambda: resolve_with_wikipedia(query, max_chars)),
         "duckduckgo": (ProviderType.DUCKDUCKGO, lambda: resolve_with_duckduckgo(query, max_chars)),
         "mistral_websearch": (
             ProviderType.MISTRAL_WEBSEARCH,

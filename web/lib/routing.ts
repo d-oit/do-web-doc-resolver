@@ -66,12 +66,12 @@ export class ResolutionBudget {
   }
 }
 
-const QUERY_CASCADE = ["exa_mcp", "exa", "tavily", "serper", "mistral_websearch", "duckduckgo"] as const;
+const QUERY_CASCADE = ["exa_mcp", "exa", "tavily", "serper", "mistral_websearch", "brave", "mojeek", "wikipedia", "duckduckgo"] as const;
 
 const URL_DEFAULT = ["jina", "firecrawl", "direct_fetch", "mistral_browser"];
 const URL_JS_HEAVY = ["firecrawl", "mistral_browser", "jina", "direct_fetch"];
 
-const PAID_PROVIDERS = new Set(["exa", "serper", "tavily", "firecrawl", "mistral_websearch", "mistral_browser", "exa_mcp_mistral"]);
+const PAID_PROVIDERS = new Set(["exa", "serper", "brave", "mojeek", "tavily", "firecrawl", "mistral_websearch", "mistral_browser", "exa_mcp_mistral"]);
 
 export function isPaidProvider(provider: string): boolean {
   return PAID_PROVIDERS.has(provider);
@@ -80,6 +80,8 @@ export function isPaidProvider(provider: string): boolean {
 const PROVIDER_KEY_FIELD: Record<string, string> = {
   exa: "EXA_API_KEY",
   serper: "SERPER_API_KEY",
+  brave: "BRAVE_API_KEY",
+  mojeek: "MOJEEK_API_KEY",
   tavily: "TAVILY_API_KEY",
   firecrawl: "FIRECRAWL_API_KEY",
   mistral_websearch: "MISTRAL_API_KEY",

@@ -55,8 +55,8 @@ The resolver queries providers in priority tiers and halts upon receiving a resp
 ### Query Cascade Order
 
 1. **Semantic Cache**: Local SQLite vector cache (`sqlite-vec`).
-2. **Free Search Tier**: Exa MCP, Exa SDK, Tavily, DuckDuckGo.
-3. **Paid Search Tier**: Serper, Mistral WebSearch.
+2. **Free Search Tier**: Exa MCP, Wikipedia, DuckDuckGo.
+3. **Paid Search Tier**: Exa SDK, Tavily, Brave, Serper, Mojeek, Mistral WebSearch.
 
 ### URL Cascade Order
 
@@ -163,6 +163,8 @@ Zero-configuration mode runs using free providers without API keys. Optional env
 | `EXA_API_KEY` | Exa SDK | No | Enables Exa search and content extraction |
 | `TAVILY_API_KEY` | Tavily | No | Enables Tavily web search |
 | `SERPER_API_KEY` | Serper | No | Enables Google Search via Serper |
+| `BRAVE_API_KEY` | Brave | No | Enables Brave Web Search (free monthly credits) |
+| `MOJEEK_API_KEY` | Mojeek | No | Enables the Mojeek Search API |
 | `FIRECRAWL_API_KEY` | Firecrawl | No | Enables Firecrawl scraping |
 | `MISTRAL_API_KEY` | Mistral AI | No | Enables Mistral Search and Mistral Browser |
 

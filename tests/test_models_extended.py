@@ -101,6 +101,8 @@ class TestProviderType:
             ProviderType.EXA,
             ProviderType.TAVILY,
             ProviderType.SERPER,
+            ProviderType.BRAVE,
+            ProviderType.MOJEEK,
             ProviderType.FIRECRAWL,
             ProviderType.MISTRAL_WEBSEARCH,
             ProviderType.MISTRAL_BROWSER,
@@ -113,6 +115,7 @@ class TestProviderType:
         expected = {
             ProviderType.EXA_MCP,
             ProviderType.DUCKDUCKGO,
+            ProviderType.WIKIPEDIA,
             ProviderType.LLMS_TXT,
             ProviderType.JINA,
             ProviderType.DIRECT_FETCH,
@@ -125,6 +128,7 @@ class TestProviderType:
         assert ProviderType.LLMS_TXT in free
         assert ProviderType.EXA_MCP in free
         assert ProviderType.DUCKDUCKGO in free
+        assert ProviderType.WIKIPEDIA in free
         assert ProviderType.FIRECRAWL not in free
 
     def test_non_fast_providers(self):

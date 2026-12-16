@@ -11,6 +11,16 @@ const KEY_FIELDS = [
     provider: "serper",
   },
   {
+    key: "brave_api_key" as keyof ApiKeys,
+    label: "Brave",
+    provider: "brave",
+  },
+  {
+    key: "mojeek_api_key" as keyof ApiKeys,
+    label: "Mojeek",
+    provider: "mojeek",
+  },
+  {
     key: "tavily_api_key" as keyof ApiKeys,
     label: "Tavily",
     provider: "tavily",
@@ -152,7 +162,7 @@ export default function SettingsPage() {
             Free providers
           </div>
           <p className="text-[11px] text-text-dim">
-            Jina, Exa MCP, and DuckDuckGo are free and always available—no API key required.
+            Jina, Exa MCP, Wikipedia, and DuckDuckGo are free and always available—no API key required.
           </p>
         </div>
 

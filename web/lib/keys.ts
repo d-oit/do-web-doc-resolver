@@ -4,6 +4,8 @@ export interface ApiKeys {
   exa_api_key?: string;
   firecrawl_api_key?: string;
   mistral_api_key?: string;
+  brave_api_key?: string;
+  mojeek_api_key?: string;
 }
 
 let inMemoryKeys: ApiKeys = {};
@@ -24,11 +26,14 @@ export function resolveKeySource(
 ): Record<string, KeySource> {
   return {
     serper: localKeys.serper_api_key ? "local" : serverStatus.serper ? "server" : "none",
+    brave: localKeys.brave_api_key ? "local" : serverStatus.brave ? "server" : "none",
+    mojeek: localKeys.mojeek_api_key ? "local" : serverStatus.mojeek ? "server" : "none",
     tavily: localKeys.tavily_api_key ? "local" : serverStatus.tavily ? "server" : "none",
     exa: localKeys.exa_api_key ? "local" : serverStatus.exa ? "server" : "none",
     firecrawl: localKeys.firecrawl_api_key ? "local" : serverStatus.firecrawl ? "server" : "none",
     mistral: localKeys.mistral_api_key ? "local" : serverStatus.mistral ? "server" : "none",
     exa_mcp: "free",
+    wikipedia: "free",
     duckduckgo: "free",
   };
 }

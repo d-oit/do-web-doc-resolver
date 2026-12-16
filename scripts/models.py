@@ -80,6 +80,9 @@ class ProviderType(Enum):
     SERPER = "serper"
     DUCKDUCKGO = "duckduckgo"
     MISTRAL_WEBSEARCH = "mistral_websearch"
+    BRAVE = "brave"
+    MOJEEK = "mojeek"
+    WIKIPEDIA = "wikipedia"
 
     # New providers
     DOCLING = "docling"
@@ -94,6 +97,8 @@ class ProviderType(Enum):
             ProviderType.EXA,
             ProviderType.TAVILY,
             ProviderType.SERPER,
+            ProviderType.BRAVE,
+            ProviderType.MOJEEK,
             ProviderType.FIRECRAWL,
             ProviderType.MISTRAL_WEBSEARCH,
             ProviderType.MISTRAL_BROWSER,
@@ -104,6 +109,7 @@ class ProviderType(Enum):
         return self in (
             ProviderType.EXA_MCP,
             ProviderType.DUCKDUCKGO,
+            ProviderType.WIKIPEDIA,
             ProviderType.LLMS_TXT,
             ProviderType.JINA,
             ProviderType.DIRECT_FETCH,
