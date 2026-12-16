@@ -116,11 +116,14 @@ container). Rust was verified in `rust:1.90` because no host toolchain exists.
 | C19 | Web | **PWA completion** — manifest references nonexistent `/icon-192.png`/`/icon-512.png`; add icons + SW or delete manifest | |
 | C20 | Web | **AbortController + Cancel button** during up-to-60s resolves | |
 
-**Wave C1: DONE** — merged in **PR #805** (`feat(resolver): add Wikipedia, Brave, and Mojeek query providers`). Verified below; C2–C20 remain open.
+**Wave C1: DONE** — merged in **PR #805** (`feat(resolver): add Wikipedia, Brave, and Mojeek query providers`). Verified below; C3–C20 remain open.
+
+**Wave C2: DONE** — merged in **PR #807** (`feat(web): add NDJSON streaming cascade progress to resolver API and UI`). Verified below; C3–C20 remain open.
 
 | ID | Change | Verification |
 |----|--------|--------------|
 | C1 | Wikipedia (keyless), Brave (`BRAVE_API_KEY`), and Mojeek (`MOJEEK_API_KEY`) query providers in the Python resolver, plus web constants, profiles, routing, keys, settings, key-status, query resolvers, docs, config, and synced skill mirror. Only Wikipedia works without a key; Brave and Mojeek are treated as paid and skipped in the free profile. Rust CLI unchanged | `tests/test_keyless_providers.py` (30 tests) + web keyless tests; full PR CI green ([PR #805](https://github.com/d-oit/do-web-doc-resolver/pull/805)); Wikipedia live check passed (uncached query, 0.24 s) ✅ |
+| C2 | Opt-in NDJSON streaming on `POST /api/resolve` via `stream: true` in the body or `Accept: application/x-ndjson`. Emits `provider_start`, `provider_result`, `content`, `final`, and `error` events. Observer hooks in `web/lib/provider-runner.ts` cover sequential, URL, and parallel deep-research cascades (content arrives as each provider finishes); cache hits stream one `final` event. Client reader and progress helpers in `web/lib/stream-events.ts` and `web/lib/resolve-client.ts` (JSON fallback for non-streaming responses). UI shows per-provider progress and progressive deep-research results and removes the blocking "Fetching..." status. Non-streaming JSON response unchanged | `web/tests/api/resolve-stream.test.ts` (7), `web/tests/stream-events.test.ts` (5), `web/tests/resolve-client.test.ts` (5), and E2E `web/tests/e2e/streaming.spec.ts`; full PR CI green ([PR #807](https://github.com/d-oit/do-web-doc-resolver/pull/807)); local lint, typecheck, vitest (37 files, 363 tests), build, file-size check, and curl stream check ✅ |
 
 ## Wave D — Architecture & DRY
 
