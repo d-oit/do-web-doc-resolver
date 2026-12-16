@@ -83,6 +83,9 @@ impl UrlCascade {
                 let cache_latency = start_time.elapsed().as_millis() as u64;
                 let mut res = res;
                 metrics.record_semantic_cache_hit(cache_latency, res.score);
+                if let Some(content) = res.content.take() {
+                    res.content = Some(compact_content(&content, max_chars));
+                }
                 res.metrics = Some(metrics);
                 return Ok(res);
             }
@@ -259,9 +262,12 @@ impl UrlCascade {
                     if acceptable {
                         res.validated_links = validate_links(&links).await;
                         res.score = score_result(&res.url, content_str);
-                        res.content = Some(compact_content(content_str, max_chars));
                         res.metrics = Some(metrics.clone());
                         res.routing_decisions = routing_decisions.clone();
+                        // Keep the full source in the cache so a later request
+                        // with a larger limit can display more than this one.
+                        let full_result = res.clone();
+                        res.content = Some(compact_content(content_str, max_chars));
 
                         // Record success
                         {
@@ -280,7 +286,7 @@ impl UrlCascade {
                             );
                         }
                         if let Some(cache) = cache {
-                            let _ = cache.store(url, &[res.clone()], &res.source).await;
+                            let _ = cache.store(url, &[full_result], &res.source).await;
                         }
 
                         if provider.is_paid {

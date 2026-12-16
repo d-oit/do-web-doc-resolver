@@ -1,5 +1,6 @@
 import { classifyError } from "@/lib/errors";
 import { Logger } from "@/lib/log";
+import { truncateChars } from "@/lib/text-limit";
 import { MAX_CHARS, MIN_CHARS } from "./url";
 
 export { MAX_CHARS, MIN_CHARS } from "./url";
@@ -68,7 +69,7 @@ export async function searchViaExaMcp(query: string, log: Logger, maxChars: numb
             const content = data.result.content[0]?.text;
             if (content && content.length > MIN_CHARS) {
               log.info("success", "exa_mcp", { latencyMs: Date.now() - start, chars: content.length });
-              return content.slice(0, maxChars);
+              return truncateChars(content, maxChars);
             }
           }
         } catch { /* ignore */ }
@@ -104,7 +105,7 @@ export async function searchViaExaSdk(query: string, apiKey: string, log: Logger
       .join("\n\n---\n\n");
     if (results.length > MIN_CHARS) {
       log.info("success", "exa", { latencyMs: Date.now() - start, chars: results.length });
-      return results.slice(0, maxChars);
+      return truncateChars(results, maxChars);
     }
     return null;
   } catch {
@@ -136,7 +137,7 @@ export async function searchViaSerper(query: string, apiKey: string, log: Logger
       return null;
     }
     log.info("success", "serper", { latencyMs: Date.now() - start, chars: snippets.length, mode: "snippets" });
-    return `Search results for: ${query}\n\n${snippets.slice(0, maxChars)}`;
+    return truncateChars(`Search results for: ${query}\n\n${snippets}`, maxChars);
   } catch {
     log.info("failure", "serper", { latencyMs: Date.now() - start });
     return null;
@@ -165,7 +166,7 @@ export async function searchViaTavily(query: string, apiKey: string, log: Logger
       .join("\n\n---\n\n");
     if (results.length > MIN_CHARS) {
       log.info("success", "tavily", { latencyMs: Date.now() - start, chars: results.length });
-      return results.slice(0, maxChars);
+      return truncateChars(results, maxChars);
     }
     log.info("failure", "tavily", { latencyMs: Date.now() - start, reason: "thin_content" });
     return null;
@@ -195,7 +196,7 @@ export async function searchViaDuckDuckGoLite(query: string, log: Logger, maxCha
     const cleaned = lines.join("\n\n").trim();
     if (cleaned.length > MIN_CHARS) {
       log.info("success", "duckduckgo", { latencyMs: Date.now() - start, chars: cleaned.length });
-      return cleaned.slice(0, maxChars);
+      return truncateChars(cleaned, maxChars);
     }
     return null;
   } catch {
@@ -224,7 +225,7 @@ export async function searchViaDuckDuckGoFree(query: string, log: Logger, maxCha
     const cleaned = lines.join("\n\n").trim();
     if (cleaned.length > MIN_CHARS) {
       log.info("success", "duckduckgo", { variant: "html", latencyMs: Date.now() - start, chars: cleaned.length });
-      return cleaned.slice(0, maxChars);
+      return truncateChars(cleaned, maxChars);
     }
     return null;
   } catch {
@@ -256,7 +257,7 @@ export async function searchViaMistralWeb(query: string, apiKey: string, log: Lo
     const content = data?.choices?.[0]?.message?.content;
     if (content && content.length > MIN_CHARS) {
       log.info("success", "mistral_websearch", { latencyMs: Date.now() - start, chars: content.length });
-      return content.slice(0, maxChars);
+      return truncateChars(content, maxChars);
     }
     return null;
   } catch {
@@ -307,7 +308,7 @@ export async function searchViaExaMcpWithMistral(query: string, apiKey: string, 
     const content = data?.choices?.[0]?.message?.content;
     if (content && content.length > MIN_CHARS) {
       log.info("success", "exa_mcp_mistral", { latencyMs: Date.now() - start, chars: content.length });
-      return content.slice(0, maxChars);
+      return truncateChars(content, maxChars);
     }
     return null;
   } catch {
@@ -417,7 +418,7 @@ export async function searchViaWikipedia(query: string, log: Logger, maxChars: n
     const content = formatSearchResults(results);
     if (content.length > MIN_CHARS) {
       log.info("success", "wikipedia", { latencyMs: Date.now() - start, chars: content.length });
-      return content.slice(0, maxChars);
+      return truncateChars(content, maxChars);
     }
     log.info("failure", "wikipedia", { latencyMs: Date.now() - start, reason: "thin_content" });
     return null;
@@ -448,7 +449,7 @@ export async function searchViaBrave(query: string, apiKey: string, log: Logger,
     const content = formatSearchResults(results);
     if (content.length > MIN_CHARS) {
       log.info("success", "brave", { latencyMs: Date.now() - start, chars: content.length });
-      return content.slice(0, maxChars);
+      return truncateChars(content, maxChars);
     }
     log.info("failure", "brave", { latencyMs: Date.now() - start, reason: "thin_content" });
     return null;
@@ -487,7 +488,7 @@ export async function searchViaMojeek(query: string, apiKey: string, log: Logger
     const content = formatSearchResults(results);
     if (content.length > MIN_CHARS) {
       log.info("success", "mojeek", { latencyMs: Date.now() - start, chars: content.length });
-      return content.slice(0, maxChars);
+      return truncateChars(content, maxChars);
     }
     log.info("failure", "mojeek", { latencyMs: Date.now() - start, reason: "thin_content" });
     return null;

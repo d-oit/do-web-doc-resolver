@@ -6,6 +6,7 @@ import * as cache from "@/lib/cache";
 import { save as saveRecord } from "@/lib/records";
 import { Logger } from "@/lib/log";
 import { isUrl, type ProviderKeys } from "@/lib/resolvers/index";
+import { truncateChars } from "@/lib/text-limit";
 import {
   withEnvKeys,
   normalizeQueryProviders,
@@ -229,7 +230,7 @@ export async function POST(request: NextRequest) {
     if (cacheReadEnabled) {
       const cached = await cache.get(descriptor);
       if (isCachedResolution(cached)) {
-        const markdown = cached.markdown.slice(0, maxChars);
+        const markdown = truncateChars(cached.markdown, maxChars);
         const payload: ResolvePayload = {
           markdown,
           provider: cached.provider,
@@ -248,7 +249,7 @@ export async function POST(request: NextRequest) {
       // Enforce the requested output limit for every mode, including parallel
       // fan-out where each provider already truncated but the combined result
       // can exceed the limit.
-      const finalMarkdown = markdown.slice(0, maxChars);
+      const finalMarkdown = truncateChars(markdown, maxChars);
 
       // Match the Python cascade: score against the query for query mode;
       // a plain URL resolve has no relevance context to score against.

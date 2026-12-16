@@ -1,5 +1,6 @@
 import { Logger } from "@/lib/log";
 import { ssrfFetch } from "@/lib/ssrf-fetch";
+import { truncateChars } from "@/lib/text-limit";
 import { validateUrlForFetchAsync } from "@/lib/validation";
 
 export const MAX_CHARS = parseInt(process.env.WEB_RESOLVER_MAX_CHARS || "8000");
@@ -23,7 +24,7 @@ export async function extractViaLlmsTxt(url: string, log: Logger, maxChars: numb
     const text = await res.text();
     if (text.length > MIN_CHARS) {
       log.info("success", "llms_txt", { latencyMs: Date.now() - start, chars: text.length });
-      return text.slice(0, maxChars);
+      return truncateChars(text, maxChars);
     }
     log.info("llms.txt too short", "llms_txt", { chars: text.length });
     return null;
@@ -53,7 +54,7 @@ export async function extractViaJina(url: string, log: Logger, maxChars: number 
     const text = await res.text();
     if (text.length > MIN_CHARS) {
       log.info("success", "jina", { latencyMs: Date.now() - start, chars: text.length });
-      return text.slice(0, maxChars);
+      return truncateChars(text, maxChars);
     }
     return null;
   } catch {
@@ -170,7 +171,7 @@ export async function extractViaDirectFetch(url: string, log: Logger, maxChars: 
 
     if (text.length > MIN_CHARS) {
       log.info("success", "direct_fetch", { latencyMs: Date.now() - start, chars: text.length });
-      return text.slice(0, maxChars);
+      return truncateChars(text, maxChars);
     }
     return null;
   } catch {
@@ -210,7 +211,7 @@ export async function extractViaFirecrawl(url: string, apiKey: string, log: Logg
     const markdown = data?.data?.markdown;
     if (markdown && markdown.length > MIN_CHARS) {
       log.info("success", "firecrawl", { latencyMs: Date.now() - start, chars: markdown.length });
-      return markdown.slice(0, maxChars);
+      return truncateChars(markdown, maxChars);
     }
     return null;
   } catch {
@@ -254,7 +255,7 @@ export async function extractViaMistralBrowser(url: string, apiKey: string, log:
     const content = data?.choices?.[0]?.message?.content;
     if (content && content.length > MIN_CHARS) {
       log.info("success", "mistral_browser", { latencyMs: Date.now() - start, chars: content.length });
-      return content.slice(0, maxChars);
+      return truncateChars(content, maxChars);
     }
     return null;
   } catch {
