@@ -24,20 +24,52 @@ export interface BudgetState {
 export class ResolutionBudget {
   private config: BudgetConfig;
   private state: BudgetState;
+  private startedAt: number | null = null;
+  private deadlineAt: number | null = null;
+  private providerLatencyMs = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private controller = new AbortController();
 
   constructor(profile: BudgetProfile = "balanced") {
     this.config = BUDGET_PROFILES[profile];
     this.state = { attempts: 0, paidAttempts: 0, elapsedMs: 0, stopReason: null };
   }
 
+  private now(): number {
+    return new Date().getTime();
+  }
+
+  private start(): void {
+    if (this.startedAt !== null) return;
+    this.startedAt = this.now();
+    this.deadlineAt = this.startedAt + this.config.maxTotalLatencyMs;
+    const timer = setTimeout(() => {
+      this.timer = null;
+      if (this.state.stopReason === null) {
+        this.state.stopReason = "max_total_latency_ms";
+      }
+      this.controller.abort(new Error("Resolution deadline exceeded"));
+    }, this.config.maxTotalLatencyMs);
+    if (typeof timer === "object" && timer !== null) {
+      (timer as { unref?: () => void }).unref?.();
+    }
+    this.timer = timer;
+  }
+
+  private syncElapsed(): void {
+    if (this.startedAt === null) return;
+    this.state.elapsedMs = Math.max(0, this.now() - this.startedAt);
+  }
+
   /** Global exhaustion only. Sets stopReason when the request must stop. */
   hasCapacity(): boolean {
-    if (this.state.attempts >= this.config.maxProviderAttempts) {
-      this.state.stopReason = "max_provider_attempts";
+    this.syncElapsed();
+    if (this.startedAt !== null && this.state.elapsedMs >= this.config.maxTotalLatencyMs) {
+      this.state.stopReason = "max_total_latency_ms";
       return false;
     }
-    if (this.state.elapsedMs >= this.config.maxTotalLatencyMs) {
-      this.state.stopReason = "max_total_latency_ms";
+    if (this.state.attempts >= this.config.maxProviderAttempts) {
+      this.state.stopReason = "max_provider_attempts";
       return false;
     }
     return true;
@@ -55,13 +87,56 @@ export class ResolutionBudget {
     return true;
   }
 
-  recordAttempt(isPaid: boolean, latencyMs: number): void {
+  /**
+   * Reserve one dispatch slot synchronously before provider work starts.
+   * The slot is counted even if the provider later fails or times out.
+   */
+  reserve(isPaid: boolean): boolean {
+    if (!this.hasCapacity()) return false;
+    if (isPaid && !this.canAffordPaid()) return false;
+    this.start();
     this.state.attempts++;
-    this.state.elapsedMs += latencyMs;
     if (isPaid) this.state.paidAttempts++;
+    return true;
+  }
+
+  /** Record provider timing without changing the reserved attempt counts. */
+  complete(latencyMs: number): void {
+    this.providerLatencyMs += Math.max(0, latencyMs);
+  }
+
+  /** Reserve and complete in one call for callers that do not pre-reserve. */
+  recordAttempt(isPaid: boolean, latencyMs: number): void {
+    this.reserve(isPaid);
+    this.complete(latencyMs);
+  }
+
+  /** Sum of provider-reported latencies, kept separate from wall time. */
+  getProviderLatencyMs(): number {
+    return this.providerLatencyMs;
+  }
+
+  /** AbortSignal that fires when the shared wall-clock deadline expires. */
+  getSignal(): AbortSignal {
+    return this.controller.signal;
+  }
+
+  /** Remaining wall-clock time before the shared deadline (ms). */
+  remainingMs(): number {
+    if (this.deadlineAt === null) return this.config.maxTotalLatencyMs;
+    return Math.max(0, this.deadlineAt - this.now());
+  }
+
+  /** Stop the deadline timer once the request is complete. */
+  dispose(): void {
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
   }
 
   getState(): Readonly<BudgetState> {
+    this.syncElapsed();
     return this.state;
   }
 }
