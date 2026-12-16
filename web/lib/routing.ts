@@ -30,24 +30,28 @@ export class ResolutionBudget {
     this.state = { attempts: 0, paidAttempts: 0, elapsedMs: 0, stopReason: null };
   }
 
-  canTry(isPaid: boolean): boolean {
-    const { maxProviderAttempts, maxPaidAttempts, maxTotalLatencyMs, allowPaid } = this.config;
-    if (this.state.attempts >= maxProviderAttempts) {
+  /** Global exhaustion only. Sets stopReason when the request must stop. */
+  hasCapacity(): boolean {
+    if (this.state.attempts >= this.config.maxProviderAttempts) {
       this.state.stopReason = "max_provider_attempts";
       return false;
     }
-    if (isPaid && !allowPaid) {
-      this.state.stopReason = "paid_disabled";
-      return false;
-    }
-    if (isPaid && this.state.paidAttempts >= maxPaidAttempts) {
-      this.state.stopReason = "max_paid_attempts";
-      return false;
-    }
-    if (this.state.elapsedMs >= maxTotalLatencyMs) {
+    if (this.state.elapsedMs >= this.config.maxTotalLatencyMs) {
       this.state.stopReason = "max_total_latency_ms";
       return false;
     }
+    return true;
+  }
+
+  /** Paid-specific check. Never sets global stopReason; callers skip. */
+  canAffordPaid(): boolean {
+    if (!this.config.allowPaid) return false;
+    return this.state.paidAttempts < this.config.maxPaidAttempts;
+  }
+
+  canTry(isPaid: boolean): boolean {
+    if (!this.hasCapacity()) return false;
+    if (isPaid && !this.canAffordPaid()) return false;
     return true;
   }
 
@@ -73,6 +77,30 @@ export function isPaidProvider(provider: string): boolean {
   return PAID_PROVIDERS.has(provider);
 }
 
+const PROVIDER_KEY_FIELD: Record<string, string> = {
+  exa: "EXA_API_KEY",
+  serper: "SERPER_API_KEY",
+  tavily: "TAVILY_API_KEY",
+  firecrawl: "FIRECRAWL_API_KEY",
+  mistral_websearch: "MISTRAL_API_KEY",
+  mistral_browser: "MISTRAL_API_KEY",
+  exa_mcp_mistral: "MISTRAL_API_KEY",
+};
+
+export function providerRequiresKey(provider: string): boolean {
+  return PROVIDER_KEY_FIELD[provider] !== undefined;
+}
+
+export function hasProviderKey(
+  provider: string,
+  keys?: Record<string, string | undefined>
+): boolean {
+  const field = PROVIDER_KEY_FIELD[provider];
+  if (!field) return true;
+  const value = keys?.[field];
+  return typeof value === "string" && value.trim().length > 0;
+}
+
 export function planProviderOrder(opts: {
   isUrl: boolean;
   jsHeavy?: boolean;
@@ -88,7 +116,8 @@ export function planProviderOrder(opts: {
   } else {
     base = [...QUERY_CASCADE];
     if (opts.keys && (opts.keys.MISTRAL_API_KEY || opts.keys.mistral_api_key)) {
-      base = base.filter((p) => p !== "duckduckgo");
+      // Prioritize Mistral but keep DuckDuckGo as a free fallback when
+      // the paid provider is later skipped (free profile, quota, no key).
       const mistralIdx = base.indexOf("mistral_websearch");
       if (mistralIdx > -1) {
         const mistral = base.splice(mistralIdx, 1)[0];

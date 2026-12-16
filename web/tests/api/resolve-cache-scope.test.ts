@@ -15,18 +15,20 @@ vi.mock("../../lib/resolvers/index", () => {
   function makeProvider(name: string) {
     return async function provider(
       query: string,
-      keys: { SERPER_API_KEY?: string },
+      keys: { SERPER_API_KEY?: string; TAVILY_API_KEY?: string },
       _log: unknown,
       maxChars: number
     ): Promise<string | null> {
+      const callerKey =
+        keys.SERPER_API_KEY === "caller-secret" || keys.TAVILY_API_KEY === "caller-secret";
       providerState.calls.push({
         provider: name,
         query,
         maxChars,
-        hasSerperKey: Boolean(keys.SERPER_API_KEY),
+        hasSerperKey: callerKey,
       });
       const base = providerState.content.get(name) ?? `${name} result for ${query}`;
-      return keys.SERPER_API_KEY ? `${base} (caller key)` : base;
+      return callerKey ? `${base} (caller key)` : base;
     };
   }
 
@@ -99,8 +101,8 @@ describe("POST /api/resolve cache scope", () => {
     cache.clear();
     providerState.calls.length = 0;
     providerState.content.clear();
-    vi.stubEnv("SERPER_API_KEY", "");
-    vi.stubEnv("TAVILY_API_KEY", "");
+    vi.stubEnv("SERPER_API_KEY", "test-env-serper");
+    vi.stubEnv("TAVILY_API_KEY", "test-env-tavily");
     vi.stubEnv("EXA_API_KEY", "");
     vi.stubEnv("FIRECRAWL_API_KEY", "");
     vi.stubEnv("MISTRAL_API_KEY", "");
