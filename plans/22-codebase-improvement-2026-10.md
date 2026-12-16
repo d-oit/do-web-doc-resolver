@@ -116,6 +116,12 @@ container). Rust was verified in `rust:1.90` because no host toolchain exists.
 | C19 | Web | **PWA completion** — manifest references nonexistent `/icon-192.png`/`/icon-512.png`; add icons + SW or delete manifest | |
 | C20 | Web | **AbortController + Cancel button** during up-to-60s resolves | |
 
+**Wave C1: DONE** — merged in **PR #805** (`feat(resolver): add Wikipedia, Brave, and Mojeek query providers`). Verified below; C2–C20 remain open.
+
+| ID | Change | Verification |
+|----|--------|--------------|
+| C1 | Wikipedia (keyless), Brave (`BRAVE_API_KEY`), and Mojeek (`MOJEEK_API_KEY`) query providers in the Python resolver, plus web constants, profiles, routing, keys, settings, key-status, query resolvers, docs, config, and synced skill mirror. Only Wikipedia works without a key; Brave and Mojeek are treated as paid and skipped in the free profile. Rust CLI unchanged | `tests/test_keyless_providers.py` (30 tests) + web keyless tests; full PR CI green ([PR #805](https://github.com/d-oit/do-web-doc-resolver/pull/805)); Wikipedia live check passed (uncached query, 0.24 s) ✅ |
+
 ## Wave D — Architecture & DRY
 
 | ID | Area | File(s) | Action |
