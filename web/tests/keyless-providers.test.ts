@@ -46,6 +46,32 @@ describe("searchViaWikipedia", () => {
     expect(url).toContain("srsearch=python+asyncio");
   });
 
+  it("strips nested tags and never decodes entities twice", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          query: {
+            search: [
+              {
+                title: "Entity test",
+                snippet:
+                  `<b>Bold</b> &amp;lt;script&amp;gt; <<script>script> ` +
+                  `&quot;quoted&quot; &#39;single&#39; &lt;i&gt;italic&lt;/i&gt; ${LONG_TEXT}`,
+              },
+            ],
+          },
+        }),
+        { status: 200 }
+      )
+    );
+
+    const content = await searchViaWikipedia("entities", log);
+    expect(content).not.toBeNull();
+    expect(content).toContain('Bold &lt;script&gt; script "quoted" \'single\' italic');
+    expect(content).not.toContain("<script");
+    expect(content).not.toContain("<b>");
+  });
+
   it("returns null on HTTP error and on thin results", async () => {
     mockFetch.mockResolvedValueOnce(new Response("Rate limited", { status: 429 }));
     expect(await searchViaWikipedia("python asyncio", log)).toBeNull();
