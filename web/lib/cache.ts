@@ -8,7 +8,7 @@ const DEFAULT_MAX_PER_SESSION = Math.max(1, Math.floor(DEFAULT_MAX_SIZE / 10));
  * shape or the meaning of a field changes, so entries written by an older
  * build cannot satisfy a newer request.
  */
-export const CACHE_DESCRIPTOR_VERSION = 1;
+export const CACHE_DESCRIPTOR_VERSION = 3;
 
 export type ResolutionMode = "url" | "query";
 

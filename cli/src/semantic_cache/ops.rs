@@ -122,7 +122,8 @@ impl SemanticCache {
         let normalized = Self::normalize_text(query, false);
 
         let is_current = |metadata: &HashMap<String, Value>, expected: &str| -> bool {
-            metadata.get("cache_version").and_then(|v| v.as_str()) == Some("2")
+            metadata.get("cache_version").and_then(|v| v.as_str())
+                == Some(super::normalize::CACHE_METADATA_VERSION)
                 && metadata.get("kind").and_then(|v| v.as_str()) == Some(expected)
         };
         let is_expired = |metadata: &HashMap<String, Value>| -> bool {
@@ -281,7 +282,8 @@ impl SemanticCache {
         // suppress each other, even when their tokens sort identically.
         if kind == "query" {
             let is_current_query = |metadata: &HashMap<String, Value>| -> bool {
-                metadata.get("cache_version").and_then(|v| v.as_str()) == Some("2")
+                metadata.get("cache_version").and_then(|v| v.as_str())
+                    == Some(super::normalize::CACHE_METADATA_VERSION)
                     && metadata.get("kind").and_then(|v| v.as_str()) == Some("query")
             };
             if let Ok(hits) = self.framework.probe(query_vector, 5).await {
@@ -338,7 +340,10 @@ impl SemanticCache {
             "timestamp".to_string(),
             Value::String(chrono::Utc::now().to_rfc3339()),
         );
-        metadata.insert("cache_version".to_string(), Value::String("2".to_string()));
+        metadata.insert(
+            "cache_version".to_string(),
+            Value::String(super::normalize::CACHE_METADATA_VERSION.to_string()),
+        );
         metadata.insert("kind".to_string(), Value::String(kind.to_string()));
 
         self.framework
@@ -395,7 +400,7 @@ impl SemanticCache {
         );
         metadata.insert(
             "cache_version".to_string(),
-            serde_json::Value::String("2".to_string()),
+            serde_json::Value::String(super::normalize::CACHE_METADATA_VERSION.to_string()),
         );
         metadata.insert(
             "kind".to_string(),

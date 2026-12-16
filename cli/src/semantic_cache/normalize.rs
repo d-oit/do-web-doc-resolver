@@ -6,8 +6,11 @@
 /// preserved, so `/a/b` and `/b/a` cannot share a key. Only query rows may
 /// match by semantic similarity. A version bump invalidates rows written by
 /// older code, whose sorted-token keys were ambiguous.
-pub(crate) const URL_KEY_PREFIX: &str = "url:v2:";
-pub(crate) const QUERY_KEY_PREFIX: &str = "query:v2:";
+pub(crate) const URL_KEY_PREFIX: &str = "url:v3:";
+pub(crate) const QUERY_KEY_PREFIX: &str = "query:v3:";
+/// Bumped with the key prefixes so rows written before the retrieval-evidence
+/// contract cannot satisfy current queries.
+pub(crate) const CACHE_METADATA_VERSION: &str = "3";
 
 /// Match Python's URL detection: only HTTP(S) inputs use URL keys.
 fn is_url(text: &str) -> bool {

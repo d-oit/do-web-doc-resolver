@@ -1,7 +1,15 @@
+import { classifyError } from "@/lib/errors";
 import { Logger } from "@/lib/log";
 import { ssrfFetch } from "@/lib/ssrf-fetch";
 import { truncateChars } from "@/lib/text-limit";
 import { validateUrlForFetchAsync } from "@/lib/validation";
+import {
+  formatSourceLinks,
+  hasPageEvidence,
+  matchingReferences,
+  MistralHttpError,
+  runMistralConversation,
+} from "./mistral";
 
 export const MAX_CHARS = parseInt(process.env.WEB_RESOLVER_MAX_CHARS || "8000");
 export const MIN_CHARS = parseInt(process.env.WEB_RESOLVER_MIN_CHARS || "50");
@@ -229,37 +237,33 @@ export async function extractViaMistralBrowser(url: string, apiKey: string, log:
     if (!validation.valid) {
       throw new Error(`SSRF blocked: ${validation.error || "Invalid URL"}`);
     }
-
-    const res = await ssrfFetch(
-      "https://api.mistral.ai/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "mistral-small-latest",
-          messages: [{ role: "user", content: `Extract the main content from this URL as clean markdown: ${url}. Return only the content, no commentary.` }],
-          max_tokens: 4000,
-        }),
-        timeoutMs: 25000,
-        signal,
-      }
-    );
-    if (!res.ok) {
-      log.info("failure", "mistral_browser", { status: res.status, latencyMs: Date.now() - start });
+    const evidence = await runMistralConversation({
+      apiKey,
+      agentName: "url-extractor",
+      instructions: "Extract and summarize content from the requested web page. Return clean markdown.",
+      inputs: `Extract the main content from this URL and return it as markdown: ${url}`,
+      signal,
+      request: (target, init) => ssrfFetch(target, { ...init, timeoutMs: 25000, signal }),
+    });
+    if (!hasPageEvidence(evidence, url)) {
+      log.info("failure", "mistral_browser", { latencyMs: Date.now() - start, reason: "no_page_evidence" });
       return null;
     }
-    const data = await res.json();
-    const content = data?.choices?.[0]?.message?.content;
-    if (content && content.length > MIN_CHARS) {
-      log.info("success", "mistral_browser", { latencyMs: Date.now() - start, chars: content.length });
-      return truncateChars(content, maxChars);
+    const content = evidence.text + formatSourceLinks(matchingReferences(evidence, url));
+    if (content.length <= MIN_CHARS) {
+      log.info("failure", "mistral_browser", { latencyMs: Date.now() - start, reason: "thin_content" });
+      return null;
     }
-    return null;
-  } catch {
-    log.info("failure", "mistral_browser", { latencyMs: Date.now() - start });
+    log.info("success", "mistral_browser", { latencyMs: Date.now() - start, chars: content.length });
+    return truncateChars(content, maxChars);
+  } catch (error) {
+    const status = error instanceof MistralHttpError ? error.status : undefined;
+    if (status !== undefined) {
+      const err = classifyError("mistral_browser", new Error(`HTTP ${status}`), status);
+      log.info("failure", "mistral_browser", { status, latencyMs: Date.now() - start, errorType: err.type });
+    } else {
+      log.info("failure", "mistral_browser", { latencyMs: Date.now() - start });
+    }
     return null;
   }
 }
