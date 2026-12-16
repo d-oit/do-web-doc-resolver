@@ -114,7 +114,9 @@ function hasLoneSurrogate(text: string): boolean {
 
 function lastSavedContent(): string {
   const call = state.save.mock.calls.at(-1);
-  return (call?.[1] as { content: string }).content;
+  if (!call) throw new Error("expected a saved record");
+  const record = call[1] as { content: string };
+  return record.content;
 }
 
 describe("requested character limit", () => {
