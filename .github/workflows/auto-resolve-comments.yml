@@ -1,5 +1,5 @@
 ---
-name: "Auto Resolve PR Comments"
+name: "List Outdated PR Review Threads"
 
 on: # yamllint disable-line rule:truthy
   pull_request:
@@ -9,19 +9,18 @@ on: # yamllint disable-line rule:truthy
 
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
-  checks: read
+  pull-requests: read
 
 jobs:
-  resolve-outdated:
+  list-outdated:
     runs-on: ubuntu-24.04
     steps:
-      - name: Resolve Outdated Comments
+      - name: List Outdated Unresolved Comments
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const number = context.payload.pull_request.number;
+            const outdatedThreads = [];
             let cursor = null;
             do {
               const { repository } = await github.graphql(`
@@ -38,11 +37,21 @@ jobs:
               const threads = repository.pullRequest.reviewThreads;
               for (const thread of threads.nodes) {
                 if (thread.isOutdated && !thread.isResolved) {
-                  await github.graphql(`
-                    mutation($id: ID!) {
-                      resolveReviewThread(input: {threadId: $id}) { thread { isResolved } }
-                    }`, { id: thread.id });
+                  outdatedThreads.push(thread.id);
                 }
               }
               cursor = threads.pageInfo.hasNextPage ? threads.pageInfo.endCursor : null;
             } while (cursor);
+
+            const summary = core.summary
+              .addHeading("Outdated unresolved review threads", 2)
+              .addRaw(
+                outdatedThreads.length === 0
+                  ? "No outdated unresolved review threads."
+                  : [
+                      "These outdated review threads are still open. A reviewer resolves a thread after confirming its feedback is addressed.",
+                      "",
+                      ...outdatedThreads.map((id) => `- ${id}`),
+                    ].join("\n")
+              );
+            await summary.write();

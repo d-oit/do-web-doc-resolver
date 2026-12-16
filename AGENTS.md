@@ -93,6 +93,12 @@ Detailed reference material in `agents-docs/`:
 - Branch naming: `feat/`, `fix/`, `chore/`, `docs/`
 - Commit format: Conventional Commits (`type(scope): description`)
 
+### Review Threads
+
+- Outdated review threads stay open until their feedback is addressed.
+- The `List Outdated PR Review Threads` workflow only lists unresolved outdated threads in the job summary. It has read-only permissions and does not change thread state.
+- A reviewer confirms that the feedback is addressed and resolves the thread. The PR author may reply with the fix, but does not resolve a reviewer's thread.
+
 ### PR Checklist
 
 - Quality gate command passes: `./scripts/verify.sh --full`
