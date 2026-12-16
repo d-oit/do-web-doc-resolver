@@ -1,22 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ResolutionBudget, planProviderOrder, detectJsHeavy, isPaidProvider, hasProviderKey } from "@/lib/routing";
-import { CircuitBreakerRegistry } from "@/lib/circuit-breaker";
-import { scoreContent, QualityScore } from "@/lib/quality";
+import { ResolutionBudget, planProviderOrder, detectJsHeavy } from "@/lib/routing";
+import { scoreContent, type QualityScore } from "@/lib/quality";
 
 import * as cache from "@/lib/cache";
 import { save as saveRecord } from "@/lib/records";
 import { Logger } from "@/lib/log";
-import { searchViaExaMcpWithMistral } from "@/lib/resolvers/query";
-import { isUrl, queryProviders, urlProviders, ProviderKeys } from "@/lib/resolvers/index";
+import { isUrl } from "@/lib/resolvers/index";
 import { validateResolveRequest, validateUrlForFetchAsync } from "@/lib/validation";
 import { enforceRateLimit, getClientIdentifier } from "@/lib/rate-limit";
 import { BodyTooLargeError, readJsonWithLimit } from "@/lib/body-limit";
-import { applySessionCookie, resolveSession } from "@/lib/session";
+import { applySessionCookie, resolveSession, type SessionResolution } from "@/lib/session";
+import {
+  extractUserKeys,
+  hasCallerSuppliedKeys,
+  normalizeQueryProviders,
+  resolveQuery,
+  resolveUrl,
+  runProvidersParallel,
+  runProvidersSequential,
+  withEnvKeys,
+  type CascadeObserver,
+} from "@/lib/cascade-engine";
+import type { ResolveStreamEvent } from "@/lib/stream-events";
 
 // Allow up to 60 seconds for resolver operations
 export const maxDuration = 60;
 
 const DEFAULT_MAX_CHARS = parseInt(process.env.WEB_RESOLVER_MAX_CHARS || "8000");
+const NDJSON_CONTENT_TYPE = "application/x-ndjson; charset=utf-8";
 
 interface CachedResolution {
   markdown: string;
@@ -35,238 +46,41 @@ function isCachedResolution(value: unknown): value is CachedResolution {
   );
 }
 
-function withEnvKeys(keys: ProviderKeys): ProviderKeys {
-  const merged: ProviderKeys = { ...keys };
-  if (!merged.EXA_API_KEY && process.env.EXA_API_KEY) merged.EXA_API_KEY = process.env.EXA_API_KEY;
-  if (!merged.SERPER_API_KEY && process.env.SERPER_API_KEY) merged.SERPER_API_KEY = process.env.SERPER_API_KEY;
-  if (!merged.BRAVE_API_KEY && process.env.BRAVE_API_KEY) merged.BRAVE_API_KEY = process.env.BRAVE_API_KEY;
-  if (!merged.MOJEEK_API_KEY && process.env.MOJEEK_API_KEY) merged.MOJEEK_API_KEY = process.env.MOJEEK_API_KEY;
-  if (!merged.TAVILY_API_KEY && process.env.TAVILY_API_KEY) merged.TAVILY_API_KEY = process.env.TAVILY_API_KEY;
-  if (!merged.FIRECRAWL_API_KEY && process.env.FIRECRAWL_API_KEY) merged.FIRECRAWL_API_KEY = process.env.FIRECRAWL_API_KEY;
-  if (!merged.MISTRAL_API_KEY && process.env.MISTRAL_API_KEY) merged.MISTRAL_API_KEY = process.env.MISTRAL_API_KEY;
-  return merged;
-}
-
-function readString(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
-}
-
-function extractUserKeys(body: unknown): ProviderKeys {
-  const bodyRecord = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-  const keys: ProviderKeys = {};
-
-  const serper = readString(bodyRecord.serper_api_key);
-  if (serper) keys.SERPER_API_KEY = serper;
-  const brave = readString(bodyRecord.brave_api_key);
-  if (brave) keys.BRAVE_API_KEY = brave;
-  const mojeek = readString(bodyRecord.mojeek_api_key);
-  if (mojeek) keys.MOJEEK_API_KEY = mojeek;
-  const tavily = readString(bodyRecord.tavily_api_key);
-  if (tavily) keys.TAVILY_API_KEY = tavily;
-  const exa = readString(bodyRecord.exa_api_key);
-  if (exa) keys.EXA_API_KEY = exa;
-  const firecrawl = readString(bodyRecord.firecrawl_api_key);
-  if (firecrawl) keys.FIRECRAWL_API_KEY = firecrawl;
-  const mistral = readString(bodyRecord.mistral_api_key);
-  if (mistral) keys.MISTRAL_API_KEY = mistral;
-
-  return keys;
-}
-
-function hasCallerSuppliedKeys(keys: ProviderKeys): boolean {
-  return Object.values(keys).some((value) => typeof value === "string" && value.length > 0);
-}
-
 function retryAfterSeconds(resetAt: number): string {
   return String(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)));
 }
 
-// Singleton circuit breaker registry (survives across warm invocations)
-const circuitBreakers = new CircuitBreakerRegistry();
-
-// Query provider functions using Logger
-async function runQueryProvider(
-  provider: string,
-  query: string,
-  keys: ProviderKeys,
-  log: Logger,
-  maxChars: number
-): Promise<string | null> {
-  const mergedKeys = withEnvKeys(keys);
-
-  // Special case: exa_mcp_mistral combo not in shared map
-  if (provider === "exa_mcp_mistral") {
-    return searchViaExaMcpWithMistral(query, mergedKeys.MISTRAL_API_KEY || "", log, maxChars);
-  }
-  // Validate provider against allowlist before dynamic dispatch
-  const allowedProviders = ["exa_mcp", "exa", "serper", "brave", "mojeek", "wikipedia", "tavily", "duckduckgo", "mistral_websearch"];
-  if (!allowedProviders.includes(provider)) return null;
-  const fn = queryProviders[provider];
-  if (!fn) return null;
-  return fn(query, mergedKeys, log, maxChars);
+function acceptsNdjson(request: NextRequest): boolean {
+  return (request.headers.get("accept") || "").includes("application/x-ndjson");
 }
 
-// URL provider functions using Logger
-async function runUrlProvider(
-  provider: string,
-  url: string,
-  keys: ProviderKeys,
-  log: Logger,
-  maxChars: number
-): Promise<string | null> {
-  // Validate provider against allowlist before dynamic dispatch
-  const allowedProviders = ["llms_txt", "jina", "firecrawl", "direct_fetch", "mistral_browser"];
-  if (!allowedProviders.includes(provider)) return null;
-  const fn = urlProviders[provider];
-  if (!fn) return null;
-  return fn(url, withEnvKeys(keys), log, maxChars);
-}
-
-// Run providers sequentially with budget and circuit breaker
-async function runProvidersSequential(
-  query: string,
-  keys: ProviderKeys,
-  providerNames: string[],
-  maxChars: number,
-  budget: ResolutionBudget,
-  log: Logger
-): Promise<{ content: string; provider: string }> {
-  const mergedKeys = withEnvKeys(keys);
-  for (const name of providerNames) {
-    const paid = isPaidProvider(name);
-    if (!budget.hasCapacity()) break;
-    if (paid && !budget.canAffordPaid()) continue;
-    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
-    if (circuitBreakers.isOpen(name)) continue;
-
-    const start = Date.now();
-    try {
-      const result = await runQueryProvider(name, query, keys, log, maxChars);
-      const latency = Date.now() - start;
-      budget.recordAttempt(paid, latency);
-      if (result) {
-        circuitBreakers.recordSuccess(name);
-        return { content: result, provider: name };
-      }
-      circuitBreakers.recordFailure(name);
-    } catch {
-      budget.recordAttempt(paid, Date.now() - start);
-      circuitBreakers.recordFailure(name);
-    }
-  }
-  throw new Error("No search results found for query. Try adding API keys for better results.");
-}
-
-// Run multiple providers in parallel with budget and circuit breaker
-async function runProvidersParallel(
-  query: string,
-  keys: ProviderKeys,
-  providerNames: string[],
-  maxChars: number,
-  budget: ResolutionBudget,
-  log: Logger
-): Promise<{ content: string; provider: string }> {
-  const mergedKeys = withEnvKeys(keys);
-  if (!budget.hasCapacity()) {
-    throw new Error("No search results found for query. Try adding API keys for better results.");
-  }
-  const eligible = providerNames.filter((name) => {
-    const paid = isPaidProvider(name);
-    if (paid && !budget.canAffordPaid()) return false;
-    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) return false;
-    if (circuitBreakers.isOpen(name)) return false;
-    return true;
+function ndjsonResponse(stream: ReadableStream<Uint8Array>, session: SessionResolution): NextResponse {
+  const response = new NextResponse(stream, {
+    headers: {
+      "Content-Type": NDJSON_CONTENT_TYPE,
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+    },
   });
-
-  const results = await Promise.all(
-    eligible.map(async (name) => {
-      const start = Date.now();
-      try {
-        const result = await runQueryProvider(name, query, keys, log, maxChars);
-        budget.recordAttempt(isPaidProvider(name), Date.now() - start);
-        if (result) {
-          circuitBreakers.recordSuccess(name);
-          return { content: result, provider: name };
-        }
-        circuitBreakers.recordFailure(name);
-        return null;
-      } catch {
-        budget.recordAttempt(isPaidProvider(name), Date.now() - start);
-        circuitBreakers.recordFailure(name);
-        return null;
-      }
-    })
-  );
-
-  const successful = results.filter((r): r is { content: string; provider: string } => r !== null);
-  if (successful.length === 0) {
-    throw new Error("No search results found for query. Try adding API keys for better results.");
-  }
-  const combined = successful
-    .map((r) => `## Results from ${r.provider}\n\n${r.content}`)
-    .join("\n\n---\n\n");
-  return { content: combined, provider: successful.map((r) => r.provider).join("+") };
+  return applySessionCookie(response, session);
 }
 
-async function resolveUrl(
-  url: string,
-  keys: ProviderKeys,
-  maxChars: number,
-  budget: ResolutionBudget,
-  log: Logger,
-  providerOrder: string[]
-): Promise<string> {
-  const mergedKeys = withEnvKeys(keys);
-  for (const name of providerOrder) {
-    const paid = isPaidProvider(name);
-    if (!budget.hasCapacity()) break;
-    if (paid && !budget.canAffordPaid()) continue;
-    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
-    if (circuitBreakers.isOpen(name)) continue;
-
-    const start = Date.now();
-    try {
-      const result = await runUrlProvider(name, url, keys, log, maxChars);
-      budget.recordAttempt(paid, Date.now() - start);
-      if (result) {
-        circuitBreakers.recordSuccess(name);
-        return result;
-      }
-      circuitBreakers.recordFailure(name);
-    } catch {
-      budget.recordAttempt(paid, Date.now() - start);
-      circuitBreakers.recordFailure(name);
-    }
-  }
-
-  throw new Error("Failed to extract content from URL");
+function singleEventStream(event: ResolveStreamEvent): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      controller.close();
+    },
+  });
 }
 
-async function resolveQuery(
-  query: string,
-  keys: ProviderKeys,
-  maxChars: number,
-  budget: ResolutionBudget,
-  log: Logger,
-  providerOrder: string[]
-): Promise<string> {
-  const result = await runProvidersSequential(query, keys, providerOrder, maxChars, budget, log);
-  return result.content;
-}
-
-function normalizeQueryProviders(providerIds: string[], keys: ProviderKeys): string[] {
-  const normalized = providerIds.map((id) => (id === "mistral" ? "mistral_websearch" : id));
-  const hasMistral = !!(keys.MISTRAL_API_KEY || process.env.MISTRAL_API_KEY);
-  if (hasMistral && normalized.includes("exa_mcp") && normalized.includes("mistral_websearch")) {
-    return normalized
-      .filter((id) => id !== "mistral_websearch")
-      .map((id) => (id === "exa_mcp" ? "exa_mcp_mistral" : id));
-  }
-  if (!hasMistral) return normalized;
-  if (normalized.includes("mistral_websearch")) {
-    return normalized.filter((id) => id !== "duckduckgo");
-  }
-  return normalized;
+interface ResolvePayload {
+  markdown: string;
+  provider: string;
+  quality: QualityScore;
+  budget: ReturnType<ResolutionBudget["getState"]>;
+  cache_hit: boolean;
 }
 
 export async function POST(request: NextRequest) {
@@ -333,6 +147,7 @@ export async function POST(request: NextRequest) {
     const skipCache = data.skipCache || false;
     const deepResearch = data.deepResearch || false;
     const providers = data.providers || [];
+    const streamRequested = data.stream === true || acceptsNdjson(request);
 
     const urlMode = isUrl(rawInput);
     const source = urlMode ? "url" : "query";
@@ -387,72 +202,107 @@ export async function POST(request: NextRequest) {
       const cached = await cache.get(descriptor);
       if (isCachedResolution(cached)) {
         const markdown = cached.markdown.slice(0, maxChars);
-        return applySessionCookie(
-          NextResponse.json({
-            markdown,
-            provider: cached.provider,
-            quality: cached.quality,
-            budget: budget.getState(),
-            cache_hit: true,
-          }),
-          session
-        );
+        const payload: ResolvePayload = {
+          markdown,
+          provider: cached.provider,
+          quality: cached.quality,
+          budget: budget.getState(),
+          cache_hit: true,
+        };
+        if (streamRequested) {
+          return ndjsonResponse(singleEventStream({ event: "final", ...payload }), session);
+        }
+        return applySessionCookie(NextResponse.json(payload), session);
       }
     }
 
-    let markdown: string;
-    let provider: string;
+    const finalize = async (markdown: string, provider: string): Promise<ResolvePayload> => {
+      // Enforce the requested output limit for every mode, including parallel
+      // fan-out where each provider already truncated but the combined result
+      // can exceed the limit.
+      const finalMarkdown = markdown.slice(0, maxChars);
 
-    if (urlMode) {
-      markdown = await resolveUrl(rawInput, effectiveKeys, maxChars, budget, log, providerOrder);
-      provider = "cascade";
-    } else if (normalizedProviders.length === 0) {
-      markdown = await resolveQuery(rawInput, effectiveKeys, maxChars, budget, log, providerOrder);
-      provider = "cascade";
-    } else if (deepResearch) {
-      const res = await runProvidersParallel(rawInput, effectiveKeys, providerOrder, maxChars, budget, log);
-      markdown = res.content;
-      provider = res.provider;
-    } else {
-      const res = await runProvidersSequential(rawInput, effectiveKeys, providerOrder, maxChars, budget, log);
-      markdown = res.content;
-      provider = res.provider;
-    }
+      // Match the Python cascade: score against the query for query mode;
+      // a plain URL resolve has no relevance context to score against.
+      const quality: QualityScore = scoreContent(finalMarkdown, undefined, urlMode ? undefined : rawInput);
 
-    // Enforce the requested output limit for every mode, including parallel
-    // fan-out where each provider already truncated but the combined result
-    // can exceed the limit.
-    const finalMarkdown = markdown.slice(0, maxChars);
+      // Store provenance only. Budget counters describe this execution, not the
+      // cached result, so they must not be replayed on a later hit.
+      if (cacheWriteEnabled) {
+        await cache.set(descriptor, { markdown: finalMarkdown, provider, quality });
+      }
 
-    // Match the Python cascade: score against the query for query mode;
-    // a plain URL resolve has no relevance context to score against.
-    const quality: QualityScore = scoreContent(finalMarkdown, undefined, urlMode ? undefined : rawInput);
-    const budgetState = budget.getState();
+      // Auto-save as a record in the caller's session partition
+      saveRecord(session.sessionId, {
+        query: rawInput,
+        url: urlMode ? rawInput : null,
+        content: finalMarkdown,
+        source: provider,
+        score: quality.score,
+      });
 
-    const response = {
-      markdown: finalMarkdown,
-      provider,
-      quality,
-      budget: budgetState,
-      cache_hit: false,
+      return {
+        markdown: finalMarkdown,
+        provider,
+        quality,
+        budget: budget.getState(),
+        cache_hit: false,
+      };
     };
 
-    // Store provenance only. Budget counters describe this execution, not the
-    // cached result, so they must not be replayed on a later hit.
-    if (cacheWriteEnabled) {
-      await cache.set(descriptor, { markdown: finalMarkdown, provider, quality });
+    const executeCascade = async (
+      observer?: CascadeObserver
+    ): Promise<{ content: string; provider: string }> => {
+      if (urlMode) {
+        const content = await resolveUrl(rawInput, effectiveKeys, maxChars, budget, log, providerOrder, observer);
+        return { content, provider: "cascade" };
+      }
+      if (normalizedProviders.length === 0) {
+        const content = await resolveQuery(rawInput, effectiveKeys, maxChars, budget, log, providerOrder, observer);
+        return { content, provider: "cascade" };
+      }
+      if (deepResearch) {
+        return runProvidersParallel(rawInput, effectiveKeys, providerOrder, maxChars, budget, log, observer);
+      }
+      return runProvidersSequential(rawInput, effectiveKeys, providerOrder, maxChars, budget, log, observer);
+    };
+
+    if (streamRequested) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const emit = (event: ResolveStreamEvent) => {
+            try {
+              controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+            } catch {
+              // Client disconnected; the stream is already closed.
+            }
+          };
+          const observer: CascadeObserver = {
+            onProviderStart: (provider, paid) => emit({ event: "provider_start", provider, paid }),
+            onProviderResult: (provider, ok, latencyMs, paid) =>
+              emit({ event: "provider_result", provider, ok, latencyMs, paid }),
+            onContent: (provider, content) => emit({ event: "content", provider, markdown: content }),
+          };
+          try {
+            const { content, provider } = await executeCascade(observer);
+            const payload = await finalize(content, provider);
+            emit({ event: "final", ...payload });
+          } catch (err) {
+            const message = err instanceof Error ? err.message : "Internal error";
+            log.error("resolve failed", undefined, { error: message });
+            emit({ event: "error", error: message });
+          } finally {
+            controller.close();
+          }
+        },
+      });
+      return ndjsonResponse(stream, session);
     }
 
-    // Auto-save as a record in the caller's session partition
-    saveRecord(session.sessionId, {
-      query: rawInput,
-      url: urlMode ? rawInput : null,
-      content: finalMarkdown,
-      source: provider,
-      score: quality.score,
-    });
-
-    return applySessionCookie(NextResponse.json(response), session);
+    const { content, provider } = await executeCascade();
+    const payload = await finalize(content, provider);
+    return applySessionCookie(NextResponse.json(payload), session);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Internal error";
     log.error("resolve failed", undefined, { error: message });

@@ -226,6 +226,7 @@ export const ResolveRequestSchema = z.object({
   profile: z.enum(["free", "fast", "balanced", "quality"]).optional(),
   deepResearch: z.boolean().optional(),
   skipCache: z.boolean().optional(),
+  stream: z.boolean().optional(),
 }).refine((data) => data.query || data.url, {
   message: "Either query or url is required",
 });
