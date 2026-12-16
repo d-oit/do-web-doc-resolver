@@ -78,6 +78,9 @@ impl QueryCascade {
                 if !results.is_empty() {
                     let cache_latency = start_time.elapsed().as_millis() as u64;
                     let mut first = Self::combine_cache_results(&results);
+                    if let Some(content) = first.content.take() {
+                        first.content = Some(compact_content(&content, max_chars));
+                    }
                     metrics.record_semantic_cache_hit(cache_latency, first.score);
                     first.metrics = Some(metrics);
                     return Ok(first);

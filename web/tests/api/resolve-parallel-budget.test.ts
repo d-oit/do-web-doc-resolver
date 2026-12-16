@@ -175,6 +175,7 @@ describe("parallel provider budget reservations", () => {
   });
 
   it("enforces the shared deadline and preserves partial results", async () => {
+    const realSetTimeout = globalThis.setTimeout.bind(globalThis);
     vi.useFakeTimers();
 
     providerState.handlers.set("exa", () => new Promise<string | null>(() => undefined));
@@ -193,8 +194,13 @@ describe("parallel provider budget reservations", () => {
       deepResearch: true,
     });
 
-    // Let the route finish its pre-dispatch awaits so the budget clock starts at 0.
-    await vi.advanceTimersByTimeAsync(0);
+    // Let real pre-dispatch work (cache digest, session) finish before moving
+    // the fake clock, so the budget deadline timer starts only after dispatch.
+    for (let i = 0; i < 100 && providerState.calls.length < 2; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await new Promise((resolve) => realSetTimeout(resolve, 1));
+    }
+    expect(providerState.calls).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1500);
     await vi.advanceTimersByTimeAsync(2500);
     const { response, data } = await pending;

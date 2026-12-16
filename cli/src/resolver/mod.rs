@@ -16,6 +16,7 @@ mod url_provider;
 pub use cascade::is_url;
 
 use crate::circuit_breaker::CircuitBreakerRegistry;
+use crate::compaction::compact_content;
 use crate::config::Config;
 use crate::error::ResolverError;
 use crate::metrics::ResolveMetrics;
@@ -315,7 +316,10 @@ impl Resolver {
     ) -> Result<ResolvedResult, ResolverError> {
         // Check cache first
         if let Some(cache) = self.cache.as_ref() {
-            if let Ok(Some(res)) = cache.query_url(input).await {
+            if let Ok(Some(mut res)) = cache.query_url(input).await {
+                if let Some(content) = res.content.take() {
+                    res.content = Some(compact_content(&content, self.config.max_chars));
+                }
                 return Ok(res);
             }
         }

@@ -4,6 +4,7 @@ import { CircuitBreakerRegistry } from "@/lib/circuit-breaker";
 import { ResolutionBudget, hasProviderKey, isPaidProvider } from "@/lib/routing";
 import { queryProviders, urlProviders, ProviderFn, ProviderKeys } from "@/lib/resolvers/index";
 import { searchViaExaMcpWithMistral } from "@/lib/resolvers/query";
+import { truncateChars } from "@/lib/text-limit";
 
 function nowMs(): number {
   return new Date().getTime();
@@ -141,6 +142,47 @@ function budgetStopped(budget: ResolutionBudget): boolean {
   return budget.getState().stopReason !== null;
 }
 
+const SECTION_SEPARATOR = "\n\n---\n\n";
+
+function sectionHeading(provider: string): string {
+  return `## Results from ${provider}\n\n`;
+}
+
+// Share the output limit across all useful providers. Headings and separators
+// count toward the limit, and every included heading keeps at least one
+// character of content so no heading is left dangling.
+function combineProviderResults(
+  successful: Array<{ content: string; provider: string }>,
+  maxChars: number
+): string {
+  const headings = successful.map((r) => sectionHeading(r.provider));
+  const sectionCount = successful.length;
+  let included = sectionCount;
+  while (included > 1) {
+    const overhead =
+      headings.slice(0, included).reduce((sum, h) => sum + h.length, 0) +
+      SECTION_SEPARATOR.length * (included - 1);
+    if (maxChars - overhead >= included) break;
+    included--;
+  }
+
+  const overhead =
+    headings.slice(0, included).reduce((sum, h) => sum + h.length, 0) +
+    SECTION_SEPARATOR.length * (included - 1);
+  const remaining = maxChars - overhead;
+  if (remaining < included) {
+    return truncateChars(successful.map((r) => r.content).join(SECTION_SEPARATOR), maxChars);
+  }
+
+  const share = Math.floor(remaining / included);
+  const extra = remaining % included;
+  const sections = successful.slice(0, included).map((r, index) => {
+    const allowance = share + (index < extra ? 1 : 0);
+    return headings[index] + truncateChars(r.content, allowance);
+  });
+  return truncateChars(sections.join(SECTION_SEPARATOR), maxChars);
+}
+
 // Run providers sequentially with budget, shared deadline and circuit breaker
 export async function runProvidersSequential(
   query: string,
@@ -257,9 +299,7 @@ export async function runProvidersParallel(
   if (successful.length === 0) {
     throw new Error(NO_QUERY_RESULTS);
   }
-  const combined = successful
-    .map((r) => `## Results from ${r.provider}\n\n${r.content}`)
-    .join("\n\n---\n\n");
+  const combined = combineProviderResults(successful, maxChars);
   return { content: combined, provider: successful.map((r) => r.provider).join("+") };
 }
 
