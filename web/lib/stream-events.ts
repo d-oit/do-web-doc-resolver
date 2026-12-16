@@ -1,5 +1,6 @@
 import type { QualityScore } from "./quality";
 import type { BudgetState } from "./routing";
+import { sanitizeSourceLinks, type SourceLink } from "./results";
 
 export interface ProviderProgress {
   provider: string;
@@ -19,6 +20,7 @@ export type ResolveStreamEvent =
       budget: BudgetState | null;
       cache_hit: boolean;
       fallback?: boolean;
+      sources?: SourceLink[];
     }
   | { event: "error"; error: string };
 
@@ -56,8 +58,12 @@ export function parseStreamEvent(line: string): ResolveStreamEvent | null {
     case "content":
       if (typeof record.provider !== "string" || typeof record.markdown !== "string") return null;
       return { event: "content", provider: record.provider, markdown: record.markdown };
-    case "final":
+    case "final": {
       if (typeof record.markdown !== "string" || typeof record.provider !== "string") return null;
+      const sources =
+        record.sources === undefined
+          ? undefined
+          : sanitizeSourceLinks(record.sources, record.provider);
       return {
         event: "final",
         markdown: record.markdown,
@@ -66,7 +72,9 @@ export function parseStreamEvent(line: string): ResolveStreamEvent | null {
         budget: asRecord(record.budget) as unknown as BudgetState | null,
         cache_hit: Boolean(record.cache_hit),
         fallback: Boolean(record.fallback),
+        ...(sources !== undefined ? { sources } : {}),
       };
+    }
     case "error":
       return { event: "error", error: typeof record.error === "string" ? record.error : "Resolve failed" };
     default:

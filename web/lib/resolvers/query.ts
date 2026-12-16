@@ -1,10 +1,12 @@
 import { classifyError } from "@/lib/errors";
 import { Logger } from "@/lib/log";
 import { truncateChars } from "@/lib/text-limit";
+import { normalizeSourceUrl, sanitizeSourceLinks, type ProviderOutput } from "@/lib/results";
 import { MAX_CHARS, MIN_CHARS } from "./url";
 import { decodeExaMcpResponse } from "./exa-mcp";
 import { fetchWithTimeout } from "./http";
 import { formatSourceLinks, hasSearchEvidence, MistralHttpError, runMistralConversation } from "./mistral";
+import { formatSearchResults } from "./query-format";
 
 export { MAX_CHARS, MIN_CHARS } from "./url";
 
@@ -49,7 +51,7 @@ export async function searchViaExaMcp(query: string, log: Logger, maxChars: numb
   }
 }
 
-export async function searchViaExaSdk(query: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
+export async function searchViaExaSdkDetailed(query: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<ProviderOutput | null> {
   if (!apiKey) return null;
   const start = Date.now();
   log.info("attempt", "exa", { query: query.slice(0, 80) });
@@ -65,13 +67,19 @@ export async function searchViaExaSdk(query: string, apiKey: string, log: Logger
       return null;
     }
     const data = await res.json();
-    const results = (data.results || [])
-      .map((r: { title?: string; url?: string; text?: string }) =>
-        `## ${r.title || "Untitled"}\nSource: ${r.url}\n\n${r.text || ""}`)
+    const rawResults = (data.results || []) as Array<{ title?: string; url?: string; text?: string }>;
+    const results = rawResults
+      .map((r) => `## ${r.title || "Untitled"}\nSource: ${r.url}\n\n${r.text || ""}`)
       .join("\n\n---\n\n");
     if (results.length > MIN_CHARS) {
       log.info("success", "exa", { latencyMs: Date.now() - start, chars: results.length });
-      return truncateChars(results, maxChars);
+      return {
+        markdown: truncateChars(results, maxChars),
+        sources: sanitizeSourceLinks(
+          rawResults.map((r) => ({ title: r.title, url: r.url, provider: "exa" })),
+          "exa"
+        ),
+      };
     }
     return null;
   } catch {
@@ -80,7 +88,11 @@ export async function searchViaExaSdk(query: string, apiKey: string, log: Logger
   }
 }
 
-export async function searchViaSerper(query: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
+export async function searchViaExaSdk(query: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
+  return (await searchViaExaSdkDetailed(query, apiKey, log, maxChars, signal))?.markdown ?? null;
+}
+
+export async function searchViaSerperDetailed(query: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<ProviderOutput | null> {
   if (!apiKey) return null;
   const start = Date.now();
   log.info("attempt", "serper", { query: query.slice(0, 80) });
@@ -96,21 +108,40 @@ export async function searchViaSerper(query: string, apiKey: string, log: Logger
       return null;
     }
     const data = await res.json();
-    const snippets = (data.organic || [])
-      .map((r: { snippet?: string }) => r.snippet).filter(Boolean).join("\n\n");
-    if (snippets.length < MIN_CHARS) {
+    const organic = (data.organic || []) as Array<{ title?: string; link?: string; url?: string; snippet?: string }>;
+    const sources = sanitizeSourceLinks(
+      organic.map((r) => ({ title: r.title, url: r.link || r.url, provider: "serper" })),
+      "serper"
+    );
+    const blocks = organic.map((r) => {
+      const parts: string[] = [];
+      const title = r.title?.trim();
+      const snippet = r.snippet?.trim();
+      const link = normalizeSourceUrl(r.link || r.url);
+      if (title) parts.push(`## ${title}`);
+      if (snippet) parts.push(snippet);
+      if (link) parts.push(`[${link}](${link})`);
+      return parts.join("\n\n");
+    }).filter(Boolean);
+    const body = blocks.join("\n\n---\n\n");
+    if (body.length < MIN_CHARS) {
       log.info("failure", "serper", { latencyMs: Date.now() - start, reason: "thin_content" });
       return null;
     }
-    log.info("success", "serper", { latencyMs: Date.now() - start, chars: snippets.length, mode: "snippets" });
-    return truncateChars(`Search results for: ${query}\n\n${snippets}`, maxChars);
+    const markdown = `Search results for: ${query}\n\n${body}`;
+    log.info("success", "serper", { latencyMs: Date.now() - start, chars: markdown.length, mode: "snippets" });
+    return { markdown: truncateChars(markdown, maxChars), sources };
   } catch {
     log.info("failure", "serper", { latencyMs: Date.now() - start });
     return null;
   }
 }
 
-export async function searchViaTavily(query: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
+export async function searchViaSerper(query: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
+  return (await searchViaSerperDetailed(query, apiKey, log, maxChars, signal))?.markdown ?? null;
+}
+
+export async function searchViaTavilyDetailed(query: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<ProviderOutput | null> {
   if (!apiKey) return null;
   const start = Date.now();
   log.info("attempt", "tavily", { query: query.slice(0, 80) });
@@ -126,13 +157,19 @@ export async function searchViaTavily(query: string, apiKey: string, log: Logger
       return null;
     }
     const data = await res.json();
-    const results = (data.results || [])
-      .map((r: { title?: string; url?: string; raw_content?: string; content?: string }) =>
-        `## ${r.title}\nSource: ${r.url}\n\n${r.raw_content || r.content || ""}`)
+    const rawResults = (data.results || []) as Array<{ title?: string; url?: string; raw_content?: string; content?: string }>;
+    const results = rawResults
+      .map((r) => `## ${r.title}\nSource: ${r.url}\n\n${r.raw_content || r.content || ""}`)
       .join("\n\n---\n\n");
     if (results.length > MIN_CHARS) {
       log.info("success", "tavily", { latencyMs: Date.now() - start, chars: results.length });
-      return truncateChars(results, maxChars);
+      return {
+        markdown: truncateChars(results, maxChars),
+        sources: sanitizeSourceLinks(
+          rawResults.map((r) => ({ title: r.title, url: r.url, provider: "tavily" })),
+          "tavily"
+        ),
+      };
     }
     log.info("failure", "tavily", { latencyMs: Date.now() - start, reason: "thin_content" });
     return null;
@@ -140,6 +177,10 @@ export async function searchViaTavily(query: string, apiKey: string, log: Logger
     log.info("failure", "tavily", { latencyMs: Date.now() - start });
     return null;
   }
+}
+
+export async function searchViaTavily(query: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
+  return (await searchViaTavilyDetailed(query, apiKey, log, maxChars, signal))?.markdown ?? null;
 }
 
 export async function searchViaDuckDuckGoLite(query: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
@@ -285,72 +326,6 @@ export async function searchViaExaMcpWithMistral(query: string, apiKey: string, 
     log.info("failure", "exa_mcp_mistral", { latencyMs: Date.now() - start });
     return null;
   }
-}
-
-const HTML_ENTITIES: Record<string, string> = {
-  amp: "&",
-  apos: "'",
-  gt: ">",
-  lt: "<",
-  nbsp: " ",
-  quot: '"',
-};
-
-function decodeHtmlEntity(entity: string): string | null {
-  if (entity.startsWith("#")) {
-    const hex = entity.startsWith("#x") || entity.startsWith("#X");
-    const code = Number.parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
-    if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return null;
-    return String.fromCodePoint(code);
-  }
-  return HTML_ENTITIES[entity.toLowerCase()] ?? null;
-}
-
-function decodeHtmlEntities(text: string): string {
-  return text.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match, entity: string) => {
-    return decodeHtmlEntity(entity) ?? match;
-  });
-}
-
-function stripTags(text: string): string {
-  let out = "";
-  let inTag = false;
-  for (const ch of text) {
-    if (inTag) {
-      if (ch === ">") inTag = false;
-    } else if (ch === "<") {
-      inTag = true;
-    } else if (ch !== ">") {
-      out += ch;
-    }
-  }
-  return out;
-}
-
-function stripHtml(text: string): string {
-  // Decode once, then drop all markup, including nested or malformed tags.
-  const decoded = decodeHtmlEntities(text);
-  return stripTags(decoded).replace(/\s+/g, " ").trim();
-}
-
-function formatSearchResults(
-  results: Array<{
-    title?: string | undefined;
-    url?: string | undefined;
-    snippet?: string | undefined;
-  }>
-): string {
-  return results
-    .map((r) => {
-      const title = (r.title || "").trim();
-      const snippet = stripHtml(r.snippet || "");
-      if (!title || !snippet) return "";
-      return r.url
-        ? `## ${title}\n\n${snippet}\n\n[${r.url}](${r.url})`
-        : `## ${title}\n\n${snippet}`;
-    })
-    .filter(Boolean)
-    .join("\n\n---\n\n");
 }
 
 export async function searchViaWikipedia(query: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {

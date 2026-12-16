@@ -3,6 +3,7 @@ import { z } from "zod";
 import { save, list, clear, search } from "@/lib/records";
 import { BodyTooLargeError, readJsonWithLimit } from "@/lib/body-limit";
 import { applySessionCookie, resolveSession } from "@/lib/session";
+import { sanitizeSourceLinks } from "@/lib/results";
 
 export async function GET(request: NextRequest) {
   const session = resolveSession(request);
@@ -15,12 +16,19 @@ export async function GET(request: NextRequest) {
   return applySessionCookie(NextResponse.json({ records }), session);
 }
 
+const SourceSchema = z.object({
+  title: z.string().max(200),
+  url: z.string().max(2000),
+  provider: z.string().max(120),
+});
+
 const RecordSchema = z.object({
   query: z.string().min(1).max(2000).optional(),
   url: z.string().max(2000).nullable().optional(),
   content: z.string().max(200_000).optional(),
   source: z.string().max(200).optional(),
   score: z.number().min(0).max(1).optional(),
+  sources: z.array(SourceSchema).max(50).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -58,6 +66,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const sources = sanitizeSourceLinks(parsed.data.sources);
   const record = save(
     session.sessionId,
     {
@@ -66,6 +75,7 @@ export async function POST(request: NextRequest) {
       content: parsed.data.content || "",
       source: parsed.data.source || "manual",
       score: parsed.data.score ?? 0,
+      ...(sources.length > 0 ? { sources } : {}),
     }
   );
   return applySessionCookie(NextResponse.json(record, { status: 201 }), session);

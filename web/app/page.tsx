@@ -5,7 +5,14 @@ import { loadApiKeys, saveApiKeys, ApiKeys, resolveKeySource } from "@/lib/keys"
 import { loadUIState, saveUIState, type UIState } from "@/lib/ui-state";
 import { HistoryEntry } from "@/app/components/History";
 import { useCachePrewarm, useKeyboardShortcuts } from "@/app/hooks/use-home-effects";
-import { parseProviderResults, extractNormalizedUrls, type ProviderResult } from "@/lib/results";
+import {
+  parseProviderResults,
+  extractNormalizedUrls,
+  resolveSources,
+  formatMarkdownWithSources,
+  type ProviderResult,
+  type SourceLink,
+} from "@/lib/results";
 import { PROVIDERS, PROFILES, ProfileId, UiProvider, toApiProviderId } from "@/app/constants";
 import Sidebar from "@/app/components/Sidebar";
 import MainContent from "@/app/components/MainContent";
@@ -22,6 +29,8 @@ export default function Home() {
   const [apiKeys, setApiKeys] = useState<ApiKeys>(() => (typeof window !== "undefined" ? loadApiKeys() : {}));
   const [serverKeyStatus, setServerKeyStatus] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState(false);
+  const [copiedWithSources, setCopiedWithSources] = useState(false);
+  const [sources, setSources] = useState<SourceLink[]>([]);
   const [providerProgress, setProviderProgress] = useState<ProviderProgress[]>([]);
   const [resolveTime, setResolveTime] = useState<number | null>(null);
   const [sourceProvider, setSourceProvider] = useState<string | null>(null);
@@ -81,6 +90,7 @@ export default function Home() {
             if (search.result) {
               setResult(search.result);
               setParsedResults(parseProviderResults(search.result));
+              setSources(resolveSources(search.sources, search.result, search.sourceProvider));
             }
             if (search.error) setError(search.error);
             if (search.resolveTime) setResolveTime(search.resolveTime);
@@ -133,9 +143,10 @@ export default function Home() {
       sourceProvider,
       qualityScore,
       helpfulIds: Array.from(helpfulIds),
+      sources,
     };
     localStorage.setItem(SEARCH_STORAGE_KEY, JSON.stringify(searchState));
-  }, [loaded, query, result, error, resolveTime, sourceProvider, qualityScore, helpfulIds]);
+  }, [loaded, query, result, error, resolveTime, sourceProvider, qualityScore, helpfulIds, sources]);
 
     useCachePrewarm();
 
@@ -181,6 +192,7 @@ export default function Home() {
     flags: { skipCache: boolean; deepResearch: boolean };
     providers: string[];
     normalizedUrlHashes: string[];
+    sources: SourceLink[];
   }) => {
     try {
       await fetch("/api/history", {
@@ -211,6 +223,8 @@ export default function Home() {
     setLoading(true);
     setError("");
     setParsedResults([]);
+    setSources([]);
+    setCopiedWithSources(false);
     setResult("");
     setProviderProgress([]);
     const startTime = performance.now();
@@ -235,6 +249,7 @@ export default function Home() {
             setResult(markdown);
             setParsedResults(parseProviderResults(markdown));
             setSourceProvider(source);
+            setSources(resolveSources(undefined, markdown, source));
           },
         }
       );
@@ -242,10 +257,12 @@ export default function Home() {
       const markdown = resolved.markdown;
       const parsed = parseProviderResults(markdown);
       const normalizedUrlHashes = extractNormalizedUrls(parsed);
+      const resolvedSources = resolveSources(resolved.sources, markdown, resolved.provider);
 
       setResult(markdown);
       setParsedResults(parsed);
       setSourceProvider(resolved.provider);
+      setSources(resolvedSources);
       setQualityScore(resolved.quality?.score ?? null);
       const endTime = performance.now();
       const timeTaken = Math.round(endTime - startTime);
@@ -270,6 +287,7 @@ export default function Home() {
         },
         providers: historyProviders,
         normalizedUrlHashes,
+        sources: resolvedSources,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "An error occurred");
@@ -284,6 +302,7 @@ export default function Home() {
     setSourceProvider(entry.provider);
     setResolveTime(entry.resolveTime);
     setParsedResults(parseProviderResults(entry.result));
+    setSources(resolveSources(entry.sources, entry.result, entry.provider));
     setError("");
 
     // Restore associated settings or reset to defaults
@@ -323,6 +342,16 @@ export default function Home() {
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
       console.error("Failed to copy:", err);
+    }
+  };
+
+  const handleCopyWithSources = async () => {
+    try {
+      await navigator.clipboard.writeText(formatMarkdownWithSources(result, sources, sourceProvider ?? undefined));
+      setCopiedWithSources(true);
+      setTimeout(() => setCopiedWithSources(false), 2000);
+    } catch (err) {
+      console.error("Failed to copy with sources:", err);
     }
   };
 
@@ -414,13 +443,17 @@ export default function Home() {
         setQualityScore={setQualityScore}
         parsedResults={parsedResults}
         setParsedResults={setParsedResults}
+        sources={sources}
+        setSources={setSources}
         viewRaw={viewRaw}
         setViewRaw={setViewRaw}
         helpfulIds={helpfulIds}
         toggleHelpful={toggleHelpful}
         handleCopyResult={handleCopyResult}
+        handleCopyWithSources={handleCopyWithSources}
         handleCardCopy={handleCardCopy}
         copied={copied}
+        copiedWithSources={copiedWithSources}
         isUrl={isUrlMode}
         onShowShortcuts={() => { setShowShortcuts(true); }}
       />

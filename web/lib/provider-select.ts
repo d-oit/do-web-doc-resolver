@@ -1,4 +1,5 @@
 import { scoreContent, type QualityScore } from "@/lib/quality";
+import { sanitizeSourceLinks, type SourceLink } from "@/lib/results";
 
 /** Minimum sample size for quality scoring, independent of display truncation. */
 export const ASSESSMENT_MAX_CHARS = 8000;
@@ -11,6 +12,7 @@ export interface ProviderCandidate {
   provider: string;
   quality: QualityScore;
   fallback: boolean;
+  sources?: SourceLink[];
 }
 
 /** Ask providers for at least the assessment sample, even with a small display limit. */
@@ -26,9 +28,17 @@ export function scoreCandidate(content: string, query?: string): QualityScore {
 export function createCandidate(
   content: string,
   provider: string,
-  query?: string
+  query?: string,
+  sources?: SourceLink[]
 ): ProviderCandidate {
-  return { content, provider, quality: scoreCandidate(content, query), fallback: false };
+  const normalizedSources = sanitizeSourceLinks(sources, provider);
+  return {
+    content,
+    provider,
+    quality: scoreCandidate(content, query),
+    fallback: false,
+    ...(normalizedSources.length > 0 ? { sources: normalizedSources } : {}),
+  };
 }
 
 export function pickBetterRejected(

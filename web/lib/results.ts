@@ -9,6 +9,17 @@ export interface ProviderResult {
   raw: string;
 }
 
+export interface SourceLink {
+  title: string;
+  url: string;
+  provider: string;
+}
+
+export interface ProviderOutput {
+  markdown: string;
+  sources?: SourceLink[];
+}
+
 export function isSafeExternalUrl(value: string): boolean {
   if (!value) return false;
   try {
@@ -178,4 +189,176 @@ export const parseProviderResults = (markdown: string): ProviderResult[] => {
 
 export const extractNormalizedUrls = (results: ProviderResult[]): string[] => {
   return Array.from(new Set(results.map((r) => r.normalizedUrl).filter(Boolean))) as string[];
+};
+
+const MAX_SOURCE_LINKS = 50;
+const MAX_SOURCE_TITLE = 200;
+const UNKNOWN_PROVIDER = "unknown";
+
+const cleanText = (value: unknown, maxLength: number): string | undefined => {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.replace(/\s+/g, " ").trim();
+  return trimmed ? trimmed.slice(0, maxLength) : undefined;
+};
+
+export const normalizeSourceUrl = (value: unknown): string | undefined => {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim().replace(/[.,;:!?]+$/u, "");
+  if (!trimmed || !isSafeExternalUrl(trimmed)) return undefined;
+  return trimmed;
+};
+
+const titleFromUrl = (url: string): string => {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname.replace(/^www\./i, "") || url;
+  } catch {
+    return url;
+  }
+};
+
+const sourceTitle = (title: unknown, url: string): string => {
+  const cleaned = cleanText(title, MAX_SOURCE_TITLE);
+  if (!cleaned) return titleFromUrl(url);
+  return cleaned;
+};
+
+const providerName = (provider: unknown, fallback?: string): string => {
+  return cleanText(provider, 120) || cleanText(fallback, 120) || UNKNOWN_PROVIDER;
+};
+
+export const sanitizeSourceLinks = (value: unknown, fallbackProvider?: string): SourceLink[] => {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const links: SourceLink[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    const url = normalizeSourceUrl(record.url);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    links.push({
+      title: sourceTitle(record.title, url),
+      url,
+      provider: providerName(record.provider, fallbackProvider),
+    });
+    if (links.length >= MAX_SOURCE_LINKS) break;
+  }
+  return links;
+};
+
+const extractMarkdownLinks = (
+  line: string,
+  currentProvider: string,
+  currentTitle: string | undefined
+): SourceLink[] => {
+  const links: SourceLink[] = [];
+  const add = (title: unknown, rawUrl: string) => {
+    const url = normalizeSourceUrl(rawUrl);
+    if (!url) return;
+    links.push({
+      title: sourceTitle(title, url),
+      url,
+      provider: currentProvider,
+    });
+  };
+
+  const markdownLink = /\[([^\]]*)\]\(([^)\s]+)\)/g;
+  for (const match of line.matchAll(markdownLink)) {
+    const label = match[1]?.trim();
+    const title = label && !isSafeExternalUrl(label) ? label : currentTitle;
+    add(title, match[2] || "");
+  }
+
+  const withoutLinks = line.replace(/\[[^\]]*\]\([^)]*\)/g, " ");
+  for (const match of withoutLinks.matchAll(/https?:\/\/[^\s<>"'`)]+/gi)) {
+    add(currentTitle, match[0]);
+  }
+  return links;
+};
+
+export const extractSourcesFromMarkdown = (markdown: string, fallbackProvider?: string): SourceLink[] => {
+  if (!markdown) return [];
+  const raw: SourceLink[] = [];
+  let currentProvider = providerName(undefined, fallbackProvider);
+  let currentTitle: string | undefined;
+
+  for (const rawLine of markdown.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const section = line.match(/^##\s+Results from\s+(.+?)\s*$/i);
+    if (section) {
+      currentProvider = providerName(section[1], fallbackProvider);
+      currentTitle = undefined;
+      continue;
+    }
+    const heading = line.match(/^#{1,6}\s+(.+?)\s*$/);
+    if (heading) {
+      currentTitle = heading[1]?.replace(/[#*`_]/g, "").trim() || undefined;
+      continue;
+    }
+    const titleLine = line.match(/^Title:\s*(.+?)\s*$/i);
+    if (titleLine) {
+      currentTitle = titleLine[1]?.trim() || currentTitle;
+      continue;
+    }
+    raw.push(...extractMarkdownLinks(line, currentProvider, currentTitle));
+  }
+  return sanitizeSourceLinks(raw, fallbackProvider);
+};
+
+export const resolveSources = (
+  structured: unknown,
+  markdown: string,
+  fallbackProvider?: string
+): SourceLink[] => {
+  const links = sanitizeSourceLinks(structured, fallbackProvider);
+  if (links.length > 0) return links;
+  return extractSourcesFromMarkdown(markdown, fallbackProvider);
+};
+
+export const sourceFromUrl = (url: string, provider: string, markdown?: string): SourceLink | null => {
+  const normalized = normalizeSourceUrl(url);
+  if (!normalized) return null;
+  const heading = markdown?.match(/^#{1,3}\s+(.+?)\s*$/m)?.[1]?.replace(/[#*`_]/g, "").trim();
+  return {
+    title: sourceTitle(heading, normalized),
+    url: normalized,
+    provider: providerName(provider),
+  };
+};
+
+export const ensureUrlSource = (
+  sources: SourceLink[] | undefined,
+  url: string,
+  provider: string,
+  markdown: string
+): SourceLink[] => {
+  const origin = sourceFromUrl(url, provider, markdown);
+  return sanitizeSourceLinks([...(origin ? [origin] : []), ...(sources ?? [])], provider);
+};
+
+export const formatMarkdownWithSources = (markdown: string, sources: unknown, fallbackProvider?: string): string => {
+  const links = sanitizeSourceLinks(sources, fallbackProvider);
+  if (links.length === 0) return markdown;
+  const lines = links.map((source) => {
+    const title = source.title.replace(/[\[\]]/g, "\\$&").replace(/\s+/g, " ");
+    return `- [${title}](${source.url}) — ${source.provider}`;
+  });
+  const body = markdown.replace(/\s+$/u, "");
+  const heading = body ? `${body}\n\n## Sources\n\n` : "## Sources\n\n";
+  return `${heading}${lines.join("\n")}`;
+};
+
+export const normalizeProviderOutput = (value: unknown, provider: string): ProviderOutput | null => {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string") {
+    return value.length > 0 ? { markdown: value } : null;
+  }
+  if (typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.markdown !== "string" || record.markdown.length === 0) return null;
+  const sources = sanitizeSourceLinks(record.sources, provider);
+  return sources.length > 0
+    ? { markdown: record.markdown, sources }
+    : { markdown: record.markdown };
 };

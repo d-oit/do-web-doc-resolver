@@ -82,6 +82,31 @@ describe("requestResolve", () => {
     });
   });
 
+  it("preserves sources from streamed final events", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      ndjsonResponse([
+        {
+          event: "final",
+          markdown: "final markdown",
+          provider: "tavily+serper",
+          quality: { score: 80 },
+          budget: null,
+          cache_hit: false,
+          sources: [
+            { title: "Tavily", url: "https://tavily.example/page", provider: "tavily" },
+            { title: "Serper", url: "https://serper.example/page", provider: "serper" },
+          ],
+        },
+      ])
+    );
+
+    const result = await requestResolve({ query: "test" }, {}, fetchMock as unknown as typeof fetch);
+    expect(result.sources).toEqual([
+      { title: "Tavily", url: "https://tavily.example/page", provider: "tavily" },
+      { title: "Serper", url: "https://serper.example/page", provider: "serper" },
+    ]);
+  });
+
   it("falls back to a plain JSON response", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({ markdown: "plain result", provider: "jina", quality: { score: 50 }, cache_hit: false })
@@ -97,6 +122,23 @@ describe("requestResolve", () => {
       cacheHit: false,
     });
     expect(onProgress).not.toHaveBeenCalled();
+  });
+
+  it("preserves sources from a plain JSON response", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        markdown: "plain result",
+        provider: "jina",
+        quality: { score: 50 },
+        cache_hit: false,
+        sources: [{ title: "Page", url: "https://example.com/page", provider: "jina" }],
+      })
+    );
+
+    const result = await requestResolve({ query: "test" }, {}, fetchMock as unknown as typeof fetch);
+    expect(result.sources).toEqual([
+      { title: "Page", url: "https://example.com/page", provider: "jina" },
+    ]);
   });
 
   it("throws a ResolveRequestError with server details on non-OK responses", async () => {

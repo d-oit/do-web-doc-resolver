@@ -33,8 +33,8 @@ async function postEntry(token: string, body: object): Promise<string> {
   return data.id as string;
 }
 
-function entriesOf(data: { entries?: unknown[] }): { id: string; query: string }[] {
-  return (data.entries || []) as { id: string; query: string }[];
+function entriesOf(data: { entries?: unknown[] }): { id: string; query: string; sources?: unknown[] }[] {
+  return (data.entries || []) as { id: string; query: string; sources?: unknown[] }[];
 }
 
 describe("/api/history route", () => {
@@ -67,6 +67,25 @@ describe("/api/history route", () => {
     expect(entries.length).toBeGreaterThanOrEqual(1);
     expect(entries[0]?.query).toBe("rust async tutorial");
     expect(entries[0]?.id).toBe(id);
+  });
+
+  it("preserves sanitized structured sources in history entries", async () => {
+    const { token } = createSessionToken();
+    await postEntry(token, {
+      query: "sourced history entry",
+      result: "# Result",
+      provider: "tavily",
+      sources: [
+        { title: "Docs", url: "https://example.com/docs", provider: "tavily" },
+        { title: "Bad", url: "javascript:alert(1)", provider: "tavily" },
+      ],
+    });
+
+    const getRes = await GET(requestWithCookie("http://localhost/api/history", token, "GET"));
+    const entries = entriesOf(await getRes.json());
+    expect(entries[0]?.sources).toEqual([
+      { title: "Docs", url: "https://example.com/docs", provider: "tavily" },
+    ]);
   });
 
   it("issues a signed cookie to a first-time visitor", async () => {

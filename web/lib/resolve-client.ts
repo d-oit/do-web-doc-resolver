@@ -5,12 +5,14 @@ import {
   type ProviderProgress,
 } from "./stream-events";
 import type { QualityScore } from "./quality";
+import { sanitizeSourceLinks, type SourceLink } from "./results";
 
 export interface ResolveClientResult {
   markdown: string;
   provider: string;
   quality: QualityScore | null;
   cacheHit: boolean;
+  sources?: SourceLink[];
 }
 
 export interface ResolveClientCallbacks {
@@ -72,11 +74,16 @@ export async function requestResolve(
         if (!seenProviders.includes(event.provider)) seenProviders.push(event.provider);
         callbacks.onContent?.(accumulated, seenProviders.join("+"));
       } else if (event.event === "final") {
+        const sources =
+          event.sources === undefined
+            ? undefined
+            : sanitizeSourceLinks(event.sources, event.provider);
         final = {
           markdown: event.markdown,
           provider: event.provider,
           quality: event.quality,
           cacheHit: event.cache_hit,
+          ...(sources !== undefined ? { sources } : {}),
         };
       } else if (event.event === "error") {
         streamError = event.error;
@@ -89,10 +96,15 @@ export async function requestResolve(
   }
 
   const data = await res.json();
+  const provider = data.provider || "Unknown";
+  const sources = Array.isArray(data.sources)
+    ? sanitizeSourceLinks(data.sources, provider)
+    : undefined;
   return {
     markdown: data.markdown || data.result || "",
-    provider: data.provider || "Unknown",
+    provider,
     quality: data.quality ?? null,
     cacheHit: Boolean(data.cache_hit),
+    ...(sources !== undefined ? { sources } : {}),
   };
 }

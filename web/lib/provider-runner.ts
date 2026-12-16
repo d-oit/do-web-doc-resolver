@@ -6,6 +6,12 @@ import { queryProviders, urlProviders, ProviderFn, ProviderKeys } from "@/lib/re
 import { searchViaExaMcpWithMistral } from "@/lib/resolvers/query";
 import { truncateChars } from "@/lib/text-limit";
 import {
+  ensureUrlSource,
+  normalizeProviderOutput,
+  sanitizeSourceLinks,
+  type ProviderOutput,
+} from "@/lib/results";
+import {
   assessmentLimit,
   createCandidate,
   fallbackCandidate,
@@ -120,16 +126,24 @@ async function runQueryProvider(
   log: Logger,
   maxChars: number,
   signal?: AbortSignal
-): Promise<string | null> {
+): Promise<ProviderOutput | null> {
   const mergedKeys = withEnvKeys(keys);
 
   // Special case: exa_mcp_mistral combo not in shared map
   if (provider === "exa_mcp_mistral") {
-    return searchViaExaMcpWithMistral(query, mergedKeys.MISTRAL_API_KEY || "", log, maxChars, signal);
+    const combined = await searchViaExaMcpWithMistral(
+      query,
+      mergedKeys.MISTRAL_API_KEY || "",
+      log,
+      maxChars,
+      signal
+    );
+    return normalizeProviderOutput(combined, provider);
   }
   const fn = queryProviderFn(provider);
   if (!fn) return null;
-  return fn(query, mergedKeys, log, maxChars, signal);
+  const output = await fn(query, mergedKeys, log, maxChars, signal);
+  return normalizeProviderOutput(output, provider);
 }
 
 async function runUrlProvider(
@@ -139,10 +153,11 @@ async function runUrlProvider(
   log: Logger,
   maxChars: number,
   signal?: AbortSignal
-): Promise<string | null> {
+): Promise<ProviderOutput | null> {
   const fn = urlProviderFn(provider);
   if (!fn) return null;
-  return fn(url, withEnvKeys(keys), log, maxChars, signal);
+  const output = await fn(url, withEnvKeys(keys), log, maxChars, signal);
+  return normalizeProviderOutput(output, provider);
 }
 
 function budgetStopped(budget: ResolutionBudget): boolean {
@@ -228,9 +243,9 @@ export async function runProvidersSequential(
       if (result) {
         circuitBreakers.recordSuccess(name);
         observer?.onProviderResult?.(name, true, latency, paid);
-        const candidate = createCandidate(result, name, query);
+        const candidate = createCandidate(result.markdown, name, query, result.sources);
         if (candidate.quality.acceptable) {
-          observer?.onContent?.(name, result);
+          observer?.onContent?.(name, result.markdown);
           return candidate;
         }
         bestRejected = pickBetterRejected(bestRejected, candidate);
@@ -295,9 +310,9 @@ export async function runProvidersParallel(
         if (result) {
           circuitBreakers.recordSuccess(name);
           observer?.onProviderResult?.(name, true, latency, paid);
-          const candidate = createCandidate(result, name, query);
+          const candidate = createCandidate(result.markdown, name, query, result.sources);
           if (candidate.quality.acceptable) {
-            observer?.onContent?.(name, result);
+            observer?.onContent?.(name, result.markdown);
           }
           return candidate;
         }
@@ -323,10 +338,15 @@ export async function runProvidersParallel(
     );
   }
   const providerName = acceptable.map((r) => r.provider).join("+");
+  const combinedSources = sanitizeSourceLinks(
+    acceptable.flatMap((candidate) => candidate.sources ?? []),
+    providerName
+  );
   const assessment = createCandidate(
     combineProviderResults(acceptable, assessmentLimit(maxChars)),
     providerName,
-    query
+    query,
+    combinedSources
   );
   const combined = combineProviderResults(acceptable, maxChars);
   return { ...assessment, content: combined };
@@ -369,9 +389,14 @@ export async function resolveUrl(
       if (result) {
         circuitBreakers.recordSuccess(name);
         observer?.onProviderResult?.(name, true, latency, paid);
-        const candidate = createCandidate(result, name);
+        const candidate = createCandidate(
+          result.markdown,
+          name,
+          undefined,
+          ensureUrlSource(result.sources, url, name, result.markdown)
+        );
         if (candidate.quality.acceptable) {
-          observer?.onContent?.(name, result);
+          observer?.onContent?.(name, result.markdown);
           return candidate;
         }
         bestRejected = pickBetterRejected(bestRejected, candidate);

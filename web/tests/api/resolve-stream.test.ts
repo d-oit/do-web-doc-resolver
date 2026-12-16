@@ -310,7 +310,7 @@ describe("POST /api/resolve NDJSON streaming", () => {
     expect(events[1]).toMatchObject({ event: "provider_result", provider: "jina", ok: true, paid: false });
     expect(events[3]).toMatchObject({
       event: "final",
-      provider: "cascade",
+      provider: "jina",
       cache_hit: false,
       markdown: extractedContent,
     });
