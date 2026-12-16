@@ -75,6 +75,30 @@ describe("ssrfFetch", () => {
     );
   });
 
+  it("aborts a stalled response body when the shared signal aborts", async () => {
+    await withServers(
+      [
+        () =>
+          (_req, res) => {
+            res.writeHead(200, { "Content-Type": "text/plain" });
+            res.write("partial response body");
+            // Do not end the response: the body stays stalled.
+          },
+      ],
+      async ([port]) => {
+        const controller = new AbortController();
+        const pending = ssrfFetch(`http://127.0.0.1:${port}/`, {
+          lookup: loopbackLookup,
+          allowPrivateForTest: true,
+          signal: controller.signal,
+          timeoutMs: 10_000,
+        });
+        setTimeout(() => controller.abort(), 50);
+        await expect(pending).rejects.toBeInstanceOf(SsrfBlockedError);
+      }
+    );
+  });
+
   it("rejects a pinned request when the peer resets the connection", async () => {
     await withServers(
       [() => (req) => req.socket.destroy()],

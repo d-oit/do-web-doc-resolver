@@ -5,7 +5,7 @@ import { validateUrlForFetchAsync } from "@/lib/validation";
 export const MAX_CHARS = parseInt(process.env.WEB_RESOLVER_MAX_CHARS || "8000");
 export const MIN_CHARS = parseInt(process.env.WEB_RESOLVER_MIN_CHARS || "50");
 
-export async function extractViaLlmsTxt(url: string, log: Logger, maxChars: number = MAX_CHARS): Promise<string | null> {
+export async function extractViaLlmsTxt(url: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
   const start = Date.now();
   log.info("probing llms.txt", "llms_txt", { url });
   try {
@@ -14,6 +14,7 @@ export async function extractViaLlmsTxt(url: string, log: Logger, maxChars: numb
     const res = await ssrfFetch(llmsUrl, {
       headers: { Accept: "text/plain" },
       timeoutMs: 8000,
+      signal,
     });
     if (!res.ok) {
       log.info("no llms.txt found", "llms_txt", { status: res.status, latencyMs: Date.now() - start });
@@ -32,7 +33,7 @@ export async function extractViaLlmsTxt(url: string, log: Logger, maxChars: numb
   }
 }
 
-export async function extractViaJina(url: string, log: Logger, maxChars: number = MAX_CHARS): Promise<string | null> {
+export async function extractViaJina(url: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
   const start = Date.now();
   log.info("attempt", "jina", { url });
   try {
@@ -43,6 +44,7 @@ export async function extractViaJina(url: string, log: Logger, maxChars: number 
 
     const res = await ssrfFetch(`https://r.jina.ai/${url}`, {
       headers: { Accept: "text/plain", "X-Return-Format": "text" },
+      signal,
     });
     if (!res.ok) {
       log.info("failure", "jina", { status: res.status, latencyMs: Date.now() - start });
@@ -148,7 +150,7 @@ function extractTextFromHtml(html: string): string {
   return decodeEntities(cleaned);
 }
 
-export async function extractViaDirectFetch(url: string, log: Logger, maxChars: number = MAX_CHARS): Promise<string | null> {
+export async function extractViaDirectFetch(url: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
   const start = Date.now();
   log.info("attempt", "direct_fetch", { url });
   try {
@@ -157,6 +159,7 @@ export async function extractViaDirectFetch(url: string, log: Logger, maxChars: 
         "User-Agent": "Mozilla/5.0 (compatible; WebDocResolver/2.0)",
         Accept: "text/html",
       },
+      signal,
     });
     if (!res.ok) {
       log.info("failure", "direct_fetch", { status: res.status, latencyMs: Date.now() - start });
@@ -176,7 +179,7 @@ export async function extractViaDirectFetch(url: string, log: Logger, maxChars: 
   }
 }
 
-export async function extractViaFirecrawl(url: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS): Promise<string | null> {
+export async function extractViaFirecrawl(url: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
   if (!apiKey) return null;
   const start = Date.now();
   log.info("attempt", "firecrawl", { url });
@@ -196,6 +199,7 @@ export async function extractViaFirecrawl(url: string, apiKey: string, log: Logg
         },
         body: JSON.stringify({ url, formats: ["markdown"] }),
         timeoutMs: 30000,
+        signal,
       }
     );
     if (!res.ok) {
@@ -215,7 +219,7 @@ export async function extractViaFirecrawl(url: string, apiKey: string, log: Logg
   }
 }
 
-export async function extractViaMistralBrowser(url: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS): Promise<string | null> {
+export async function extractViaMistralBrowser(url: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS, signal?: AbortSignal): Promise<string | null> {
   if (!apiKey) return null;
   const start = Date.now();
   log.info("attempt", "mistral_browser", { url });
@@ -239,6 +243,7 @@ export async function extractViaMistralBrowser(url: string, apiKey: string, log:
           max_tokens: 4000,
         }),
         timeoutMs: 25000,
+        signal,
       }
     );
     if (!res.ok) {

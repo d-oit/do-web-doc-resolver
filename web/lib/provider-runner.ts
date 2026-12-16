@@ -1,14 +1,79 @@
-import { ResolutionBudget, isPaidProvider, hasProviderKey } from "@/lib/routing";
+// biome-ignore-all lint/correctness/useQwikValidLexicalScope: Provider callbacks are not Qwik $() scopes.
+import { Logger } from "@/lib/log";
 import { CircuitBreakerRegistry } from "@/lib/circuit-breaker";
-import type { Logger } from "@/lib/log";
+import { ResolutionBudget, hasProviderKey, isPaidProvider } from "@/lib/routing";
+import { queryProviders, urlProviders, ProviderFn, ProviderKeys } from "@/lib/resolvers/index";
 import { searchViaExaMcpWithMistral } from "@/lib/resolvers/query";
-import { queryProviders, urlProviders, type ProviderKeys } from "@/lib/resolvers/index";
+
+function nowMs(): number {
+  return new Date().getTime();
+}
+
+const NO_QUERY_RESULTS = "No search results found for query. Try adding API keys for better results.";
+const NO_URL_CONTENT = "Failed to extract content from URL";
 
 export interface CascadeObserver {
   onProviderStart?(provider: string, paid: boolean): void;
   onProviderResult?(provider: string, ok: boolean, latencyMs: number, paid: boolean): void;
   onContent?(provider: string, content: string): void;
 }
+
+function queryProviderFn(provider: string): ProviderFn | null {
+  const {
+    exa_mcp,
+    exa,
+    serper,
+    brave,
+    mojeek,
+    wikipedia,
+    tavily,
+    duckduckgo,
+    mistral_websearch,
+  } = queryProviders;
+  switch (provider) {
+    case "exa_mcp":
+      return exa_mcp ?? null;
+    case "exa":
+      return exa ?? null;
+    case "serper":
+      return serper ?? null;
+    case "brave":
+      return brave ?? null;
+    case "mojeek":
+      return mojeek ?? null;
+    case "wikipedia":
+      return wikipedia ?? null;
+    case "tavily":
+      return tavily ?? null;
+    case "duckduckgo":
+      return duckduckgo ?? null;
+    case "mistral_websearch":
+      return mistral_websearch ?? null;
+    default:
+      return null;
+  }
+}
+
+function urlProviderFn(provider: string): ProviderFn | null {
+  const { llms_txt, jina, firecrawl, direct_fetch, mistral_browser } = urlProviders;
+  switch (provider) {
+    case "llms_txt":
+      return llms_txt ?? null;
+    case "jina":
+      return jina ?? null;
+    case "firecrawl":
+      return firecrawl ?? null;
+    case "direct_fetch":
+      return direct_fetch ?? null;
+    case "mistral_browser":
+      return mistral_browser ?? null;
+    default:
+      return null;
+  }
+}
+
+// Singleton circuit breaker registry (survives across warm invocations)
+const circuitBreakers = new CircuitBreakerRegistry();
 
 export function withEnvKeys(keys: ProviderKeys): ProviderKeys {
   const merged: ProviderKeys = { ...keys };
@@ -22,78 +87,61 @@ export function withEnvKeys(keys: ProviderKeys): ProviderKeys {
   return merged;
 }
 
-function readString(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
+function withDeadline<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | null> {
+  if (signal.aborted) return Promise.resolve(null);
+  return new Promise<T | null>((resolve, reject) => {
+    const onAbort = () => resolve(null);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      }
+    );
+  });
 }
 
-export function extractUserKeys(body: unknown): ProviderKeys {
-  const bodyRecord = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-  const keys: ProviderKeys = {};
-
-  const serper = readString(bodyRecord.serper_api_key);
-  if (serper) keys.SERPER_API_KEY = serper;
-  const brave = readString(bodyRecord.brave_api_key);
-  if (brave) keys.BRAVE_API_KEY = brave;
-  const mojeek = readString(bodyRecord.mojeek_api_key);
-  if (mojeek) keys.MOJEEK_API_KEY = mojeek;
-  const tavily = readString(bodyRecord.tavily_api_key);
-  if (tavily) keys.TAVILY_API_KEY = tavily;
-  const exa = readString(bodyRecord.exa_api_key);
-  if (exa) keys.EXA_API_KEY = exa;
-  const firecrawl = readString(bodyRecord.firecrawl_api_key);
-  if (firecrawl) keys.FIRECRAWL_API_KEY = firecrawl;
-  const mistral = readString(bodyRecord.mistral_api_key);
-  if (mistral) keys.MISTRAL_API_KEY = mistral;
-
-  return keys;
-}
-
-export function hasCallerSuppliedKeys(keys: ProviderKeys): boolean {
-  return Object.values(keys).some((value) => typeof value === "string" && value.length > 0);
-}
-
-// Singleton circuit breaker registry (survives across warm invocations)
-const circuitBreakers = new CircuitBreakerRegistry();
-
-// Query provider functions using Logger
 async function runQueryProvider(
   provider: string,
   query: string,
   keys: ProviderKeys,
   log: Logger,
-  maxChars: number
+  maxChars: number,
+  signal?: AbortSignal
 ): Promise<string | null> {
   const mergedKeys = withEnvKeys(keys);
 
   // Special case: exa_mcp_mistral combo not in shared map
   if (provider === "exa_mcp_mistral") {
-    return searchViaExaMcpWithMistral(query, mergedKeys.MISTRAL_API_KEY || "", log, maxChars);
+    return searchViaExaMcpWithMistral(query, mergedKeys.MISTRAL_API_KEY || "", log, maxChars, signal);
   }
-  // Validate provider against allowlist before dynamic dispatch
-  const allowedProviders = ["exa_mcp", "exa", "serper", "brave", "mojeek", "wikipedia", "tavily", "duckduckgo", "mistral_websearch"];
-  if (!allowedProviders.includes(provider)) return null;
-  const fn = queryProviders[provider];
+  const fn = queryProviderFn(provider);
   if (!fn) return null;
-  return fn(query, mergedKeys, log, maxChars);
+  return fn(query, mergedKeys, log, maxChars, signal);
 }
 
-// URL provider functions using Logger
 async function runUrlProvider(
   provider: string,
   url: string,
   keys: ProviderKeys,
   log: Logger,
-  maxChars: number
+  maxChars: number,
+  signal?: AbortSignal
 ): Promise<string | null> {
-  // Validate provider against allowlist before dynamic dispatch
-  const allowedProviders = ["llms_txt", "jina", "firecrawl", "direct_fetch", "mistral_browser"];
-  if (!allowedProviders.includes(provider)) return null;
-  const fn = urlProviders[provider];
+  const fn = urlProviderFn(provider);
   if (!fn) return null;
-  return fn(url, withEnvKeys(keys), log, maxChars);
+  return fn(url, withEnvKeys(keys), log, maxChars, signal);
 }
 
-// Run providers sequentially with budget and circuit breaker
+function budgetStopped(budget: ResolutionBudget): boolean {
+  return budget.getState().stopReason !== null;
+}
+
+// Run providers sequentially with budget, shared deadline and circuit breaker
 export async function runProvidersSequential(
   query: string,
   keys: ProviderKeys,
@@ -104,19 +152,28 @@ export async function runProvidersSequential(
   observer?: CascadeObserver
 ): Promise<{ content: string; provider: string }> {
   const mergedKeys = withEnvKeys(keys);
+  const seen = new Set<string>();
   for (const name of providerNames) {
-    const paid = isPaidProvider(name);
-    if (!budget.hasCapacity()) break;
-    if (paid && !budget.canAffordPaid()) continue;
+    if (seen.has(name)) continue;
+    seen.add(name);
     if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
     if (circuitBreakers.isOpen(name)) continue;
+    const paid = isPaidProvider(name);
+    if (!budget.reserve(paid)) {
+      if (budgetStopped(budget)) break;
+      continue;
+    }
 
+    const signal = budget.getSignal();
+    const start = nowMs();
     observer?.onProviderStart?.(name, paid);
-    const start = performance.now();
     try {
-      const result = await runQueryProvider(name, query, keys, log, maxChars);
-      const latency = Math.round(performance.now() - start);
-      budget.recordAttempt(paid, latency);
+      const result = await withDeadline(
+        runQueryProvider(name, query, keys, log, maxChars, signal),
+        signal
+      );
+      const latency = nowMs() - start;
+      budget.complete(latency);
       if (result) {
         circuitBreakers.recordSuccess(name);
         observer?.onProviderResult?.(name, true, latency, paid);
@@ -126,16 +183,16 @@ export async function runProvidersSequential(
       circuitBreakers.recordFailure(name);
       observer?.onProviderResult?.(name, false, latency, paid);
     } catch {
-      const latency = Math.round(performance.now() - start);
-      budget.recordAttempt(paid, latency);
+      const latency = nowMs() - start;
+      budget.complete(latency);
       circuitBreakers.recordFailure(name);
       observer?.onProviderResult?.(name, false, latency, paid);
     }
   }
-  throw new Error("No search results found for query. Try adding API keys for better results.");
+  throw new Error(NO_QUERY_RESULTS);
 }
 
-// Run multiple providers in parallel with budget and circuit breaker
+// Reserve all parallel slots before dispatch, then run them under one deadline
 export async function runProvidersParallel(
   query: string,
   keys: ProviderKeys,
@@ -146,26 +203,37 @@ export async function runProvidersParallel(
   observer?: CascadeObserver
 ): Promise<{ content: string; provider: string }> {
   const mergedKeys = withEnvKeys(keys);
-  if (!budget.hasCapacity()) {
-    throw new Error("No search results found for query. Try adding API keys for better results.");
+  const seen = new Set<string>();
+  const reserved: string[] = [];
+  for (const name of providerNames) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
+    if (circuitBreakers.isOpen(name)) continue;
+    if (budget.reserve(isPaidProvider(name))) {
+      reserved.push(name);
+    } else if (budgetStopped(budget)) {
+      break;
+    }
   }
-  const eligible = providerNames.filter((name) => {
-    const paid = isPaidProvider(name);
-    if (paid && !budget.canAffordPaid()) return false;
-    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) return false;
-    if (circuitBreakers.isOpen(name)) return false;
-    return true;
-  });
 
+  if (reserved.length === 0) {
+    throw new Error(NO_QUERY_RESULTS);
+  }
+
+  const signal = budget.getSignal();
   const results = await Promise.all(
-    eligible.map(async (name) => {
+    reserved.map(async (name) => {
       const paid = isPaidProvider(name);
+      const start = nowMs();
       observer?.onProviderStart?.(name, paid);
-      const start = performance.now();
       try {
-        const result = await runQueryProvider(name, query, keys, log, maxChars);
-        const latency = Math.round(performance.now() - start);
-        budget.recordAttempt(paid, latency);
+        const result = await withDeadline(
+          runQueryProvider(name, query, keys, log, maxChars, signal),
+          signal
+        );
+        const latency = nowMs() - start;
+        budget.complete(latency);
         if (result) {
           circuitBreakers.recordSuccess(name);
           observer?.onProviderResult?.(name, true, latency, paid);
@@ -176,8 +244,8 @@ export async function runProvidersParallel(
         observer?.onProviderResult?.(name, false, latency, paid);
         return null;
       } catch {
-        const latency = Math.round(performance.now() - start);
-        budget.recordAttempt(paid, latency);
+        const latency = nowMs() - start;
+        budget.complete(latency);
         circuitBreakers.recordFailure(name);
         observer?.onProviderResult?.(name, false, latency, paid);
         return null;
@@ -187,7 +255,7 @@ export async function runProvidersParallel(
 
   const successful = results.filter((r): r is { content: string; provider: string } => r !== null);
   if (successful.length === 0) {
-    throw new Error("No search results found for query. Try adding API keys for better results.");
+    throw new Error(NO_QUERY_RESULTS);
   }
   const combined = successful
     .map((r) => `## Results from ${r.provider}\n\n${r.content}`)
@@ -205,19 +273,28 @@ export async function resolveUrl(
   observer?: CascadeObserver
 ): Promise<string> {
   const mergedKeys = withEnvKeys(keys);
+  const seen = new Set<string>();
   for (const name of providerOrder) {
-    const paid = isPaidProvider(name);
-    if (!budget.hasCapacity()) break;
-    if (paid && !budget.canAffordPaid()) continue;
+    if (seen.has(name)) continue;
+    seen.add(name);
     if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
     if (circuitBreakers.isOpen(name)) continue;
+    const paid = isPaidProvider(name);
+    if (!budget.reserve(paid)) {
+      if (budgetStopped(budget)) break;
+      continue;
+    }
 
+    const signal = budget.getSignal();
+    const start = nowMs();
     observer?.onProviderStart?.(name, paid);
-    const start = performance.now();
     try {
-      const result = await runUrlProvider(name, url, keys, log, maxChars);
-      const latency = Math.round(performance.now() - start);
-      budget.recordAttempt(paid, latency);
+      const result = await withDeadline(
+        runUrlProvider(name, url, keys, log, maxChars, signal),
+        signal
+      );
+      const latency = nowMs() - start;
+      budget.complete(latency);
       if (result) {
         circuitBreakers.recordSuccess(name);
         observer?.onProviderResult?.(name, true, latency, paid);
@@ -227,14 +304,14 @@ export async function resolveUrl(
       circuitBreakers.recordFailure(name);
       observer?.onProviderResult?.(name, false, latency, paid);
     } catch {
-      const latency = Math.round(performance.now() - start);
-      budget.recordAttempt(paid, latency);
+      const latency = nowMs() - start;
+      budget.complete(latency);
       circuitBreakers.recordFailure(name);
       observer?.onProviderResult?.(name, false, latency, paid);
     }
   }
 
-  throw new Error("Failed to extract content from URL");
+  throw new Error(NO_URL_CONTENT);
 }
 
 export async function resolveQuery(
@@ -246,12 +323,27 @@ export async function resolveQuery(
   providerOrder: string[],
   observer?: CascadeObserver
 ): Promise<string> {
-  const result = await runProvidersSequential(query, keys, providerOrder, maxChars, budget, log, observer);
+  const result = await runProvidersSequential(
+    query,
+    keys,
+    providerOrder,
+    maxChars,
+    budget,
+    log,
+    observer
+  );
   return result.content;
 }
 
 export function normalizeQueryProviders(providerIds: string[], keys: ProviderKeys): string[] {
-  const normalized = providerIds.map((id) => (id === "mistral" ? "mistral_websearch" : id));
+  const normalized: string[] = [];
+  const seen = new Set<string>();
+  for (const id of providerIds) {
+    const name = id === "mistral" ? "mistral_websearch" : id;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    normalized.push(name);
+  }
   const hasMistral = !!(keys.MISTRAL_API_KEY || process.env.MISTRAL_API_KEY);
   if (hasMistral && normalized.includes("exa_mcp") && normalized.includes("mistral_websearch")) {
     return normalized

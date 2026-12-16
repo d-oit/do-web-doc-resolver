@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { hasProviderKey, isPaidProvider, planProviderOrder, providerRequiresKey } from "../lib/routing";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ResolutionBudget, hasProviderKey, isPaidProvider, planProviderOrder, providerRequiresKey } from "../lib/routing";
 
 describe("planProviderOrder with mistral key", () => {
   it("keeps duckduckgo as a free fallback when mistral key is set", () => {
@@ -64,5 +64,68 @@ describe("fallback query providers", () => {
     expect(hasProviderKey("brave", { BRAVE_API_KEY: "key" })).toBe(true);
     expect(hasProviderKey("mojeek", {})).toBe(false);
     expect(hasProviderKey("mojeek", { MOJEEK_API_KEY: "key" })).toBe(true);
+  });
+});
+
+describe("ResolutionBudget reservations and deadline", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reserves paid and total slots before dispatch", () => {
+    const fast = new ResolutionBudget("fast");
+    expect(fast.reserve(true)).toBe(true);
+    expect(fast.reserve(true)).toBe(false);
+    expect(fast.reserve(false)).toBe(true);
+    expect(fast.reserve(false)).toBe(false);
+    expect(fast.getState()).toMatchObject({
+      attempts: 2,
+      paidAttempts: 1,
+      stopReason: "max_provider_attempts",
+    });
+    fast.complete(300);
+    expect(fast.getState().attempts).toBe(2);
+    fast.dispose();
+
+    const free = new ResolutionBudget("free");
+    expect(free.reserve(true)).toBe(false);
+    expect(free.reserve(false)).toBe(true);
+    expect(free.getState()).toMatchObject({
+      attempts: 1,
+      paidAttempts: 0,
+      stopReason: null,
+    });
+    free.dispose();
+  });
+
+  it("tracks wall time separately from provider timings", () => {
+    vi.useFakeTimers();
+    const budget = new ResolutionBudget("balanced");
+    expect(budget.reserve(false)).toBe(true);
+    budget.complete(5000);
+    budget.complete(4000);
+    vi.advanceTimersByTime(250);
+    expect(budget.getState().elapsedMs).toBe(250);
+    expect(budget.getProviderLatencyMs()).toBe(9000);
+    budget.dispose();
+  });
+
+  it("aborts the shared signal and sets stopReason at the deadline", () => {
+    vi.useFakeTimers();
+    const budget = new ResolutionBudget("fast");
+    expect(budget.reserve(false)).toBe(true);
+    const signal = budget.getSignal();
+    vi.advanceTimersByTime(3999);
+    expect(signal.aborted).toBe(false);
+    expect(budget.hasCapacity()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(signal.aborted).toBe(true);
+    expect(budget.getState()).toMatchObject({
+      elapsedMs: 4000,
+      stopReason: "max_total_latency_ms",
+    });
+    expect(budget.hasCapacity()).toBe(false);
+    expect(budget.remainingMs()).toBe(0);
+    budget.dispose();
   });
 });

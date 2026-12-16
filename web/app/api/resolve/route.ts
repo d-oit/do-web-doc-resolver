@@ -5,22 +5,20 @@ import { scoreContent, type QualityScore } from "@/lib/quality";
 import * as cache from "@/lib/cache";
 import { save as saveRecord } from "@/lib/records";
 import { Logger } from "@/lib/log";
-import { isUrl } from "@/lib/resolvers/index";
+import { isUrl, type ProviderKeys } from "@/lib/resolvers/index";
+import {
+  withEnvKeys,
+  normalizeQueryProviders,
+  resolveUrl,
+  resolveQuery,
+  runProvidersParallel,
+  runProvidersSequential,
+  type CascadeObserver,
+} from "@/lib/provider-runner";
 import { validateResolveRequest, validateUrlForFetchAsync } from "@/lib/validation";
 import { enforceRateLimit, getClientIdentifier } from "@/lib/rate-limit";
 import { BodyTooLargeError, readJsonWithLimit } from "@/lib/body-limit";
 import { applySessionCookie, resolveSession, type SessionResolution } from "@/lib/session";
-import {
-  extractUserKeys,
-  hasCallerSuppliedKeys,
-  normalizeQueryProviders,
-  resolveQuery,
-  resolveUrl,
-  runProvidersParallel,
-  runProvidersSequential,
-  withEnvKeys,
-  type CascadeObserver,
-} from "@/lib/cascade-engine";
 import type { ResolveStreamEvent } from "@/lib/stream-events";
 
 // Allow up to 60 seconds for resolver operations
@@ -44,6 +42,36 @@ function isCachedResolution(value: unknown): value is CachedResolution {
     !!record.quality &&
     typeof record.quality === "object"
   );
+}
+
+function readString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
+}
+
+function extractUserKeys(body: unknown): ProviderKeys {
+  const bodyRecord = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const keys: ProviderKeys = {};
+
+  const serper = readString(bodyRecord.serper_api_key);
+  if (serper) keys.SERPER_API_KEY = serper;
+  const brave = readString(bodyRecord.brave_api_key);
+  if (brave) keys.BRAVE_API_KEY = brave;
+  const mojeek = readString(bodyRecord.mojeek_api_key);
+  if (mojeek) keys.MOJEEK_API_KEY = mojeek;
+  const tavily = readString(bodyRecord.tavily_api_key);
+  if (tavily) keys.TAVILY_API_KEY = tavily;
+  const exa = readString(bodyRecord.exa_api_key);
+  if (exa) keys.EXA_API_KEY = exa;
+  const firecrawl = readString(bodyRecord.firecrawl_api_key);
+  if (firecrawl) keys.FIRECRAWL_API_KEY = firecrawl;
+  const mistral = readString(bodyRecord.mistral_api_key);
+  if (mistral) keys.MISTRAL_API_KEY = mistral;
+
+  return keys;
+}
+
+function hasCallerSuppliedKeys(keys: ProviderKeys): boolean {
+  return Object.values(keys).some((value) => typeof value === "string" && value.length > 0);
 }
 
 function retryAfterSeconds(resetAt: number): string {
@@ -253,18 +281,56 @@ export async function POST(request: NextRequest) {
     const executeCascade = async (
       observer?: CascadeObserver
     ): Promise<{ content: string; provider: string }> => {
-      if (urlMode) {
-        const content = await resolveUrl(rawInput, effectiveKeys, maxChars, budget, log, providerOrder, observer);
-        return { content, provider: "cascade" };
+      try {
+        if (urlMode) {
+          const content = await resolveUrl(
+            rawInput,
+            effectiveKeys,
+            maxChars,
+            budget,
+            log,
+            providerOrder,
+            observer
+          );
+          return { content, provider: "cascade" };
+        }
+        if (normalizedProviders.length === 0) {
+          const content = await resolveQuery(
+            rawInput,
+            effectiveKeys,
+            maxChars,
+            budget,
+            log,
+            providerOrder,
+            observer
+          );
+          return { content, provider: "cascade" };
+        }
+        if (deepResearch) {
+          const result = await runProvidersParallel(
+            rawInput,
+            effectiveKeys,
+            providerOrder,
+            maxChars,
+            budget,
+            log,
+            observer
+          );
+          return result;
+        }
+        const result = await runProvidersSequential(
+          rawInput,
+          effectiveKeys,
+          providerOrder,
+          maxChars,
+          budget,
+          log,
+          observer
+        );
+        return result;
+      } finally {
+        budget.dispose();
       }
-      if (normalizedProviders.length === 0) {
-        const content = await resolveQuery(rawInput, effectiveKeys, maxChars, budget, log, providerOrder, observer);
-        return { content, provider: "cascade" };
-      }
-      if (deepResearch) {
-        return runProvidersParallel(rawInput, effectiveKeys, providerOrder, maxChars, budget, log, observer);
-      }
-      return runProvidersSequential(rawInput, effectiveKeys, providerOrder, maxChars, budget, log, observer);
     };
 
     if (streamRequested) {
