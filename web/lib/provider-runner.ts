@@ -1,0 +1,316 @@
+// biome-ignore-all lint/correctness/useQwikValidLexicalScope: Provider callbacks are not Qwik $() scopes.
+import { Logger } from "@/lib/log";
+import { CircuitBreakerRegistry } from "@/lib/circuit-breaker";
+import { ResolutionBudget, hasProviderKey, isPaidProvider } from "@/lib/routing";
+import { queryProviders, urlProviders, ProviderFn, ProviderKeys } from "@/lib/resolvers/index";
+import { searchViaExaMcpWithMistral } from "@/lib/resolvers/query";
+
+function nowMs(): number {
+  return new Date().getTime();
+}
+
+const NO_QUERY_RESULTS = "No search results found for query. Try adding API keys for better results.";
+const NO_URL_CONTENT = "Failed to extract content from URL";
+
+function queryProviderFn(provider: string): ProviderFn | null {
+  const {
+    exa_mcp,
+    exa,
+    serper,
+    brave,
+    mojeek,
+    wikipedia,
+    tavily,
+    duckduckgo,
+    mistral_websearch,
+  } = queryProviders;
+  switch (provider) {
+    case "exa_mcp":
+      return exa_mcp ?? null;
+    case "exa":
+      return exa ?? null;
+    case "serper":
+      return serper ?? null;
+    case "brave":
+      return brave ?? null;
+    case "mojeek":
+      return mojeek ?? null;
+    case "wikipedia":
+      return wikipedia ?? null;
+    case "tavily":
+      return tavily ?? null;
+    case "duckduckgo":
+      return duckduckgo ?? null;
+    case "mistral_websearch":
+      return mistral_websearch ?? null;
+    default:
+      return null;
+  }
+}
+
+function urlProviderFn(provider: string): ProviderFn | null {
+  const { llms_txt, jina, firecrawl, direct_fetch, mistral_browser } = urlProviders;
+  switch (provider) {
+    case "llms_txt":
+      return llms_txt ?? null;
+    case "jina":
+      return jina ?? null;
+    case "firecrawl":
+      return firecrawl ?? null;
+    case "direct_fetch":
+      return direct_fetch ?? null;
+    case "mistral_browser":
+      return mistral_browser ?? null;
+    default:
+      return null;
+  }
+}
+
+// Singleton circuit breaker registry (survives across warm invocations)
+const circuitBreakers = new CircuitBreakerRegistry();
+
+export function withEnvKeys(keys: ProviderKeys): ProviderKeys {
+  const merged: ProviderKeys = { ...keys };
+  if (!merged.EXA_API_KEY && process.env.EXA_API_KEY) merged.EXA_API_KEY = process.env.EXA_API_KEY;
+  if (!merged.SERPER_API_KEY && process.env.SERPER_API_KEY) merged.SERPER_API_KEY = process.env.SERPER_API_KEY;
+  if (!merged.BRAVE_API_KEY && process.env.BRAVE_API_KEY) merged.BRAVE_API_KEY = process.env.BRAVE_API_KEY;
+  if (!merged.MOJEEK_API_KEY && process.env.MOJEEK_API_KEY) merged.MOJEEK_API_KEY = process.env.MOJEEK_API_KEY;
+  if (!merged.TAVILY_API_KEY && process.env.TAVILY_API_KEY) merged.TAVILY_API_KEY = process.env.TAVILY_API_KEY;
+  if (!merged.FIRECRAWL_API_KEY && process.env.FIRECRAWL_API_KEY) merged.FIRECRAWL_API_KEY = process.env.FIRECRAWL_API_KEY;
+  if (!merged.MISTRAL_API_KEY && process.env.MISTRAL_API_KEY) merged.MISTRAL_API_KEY = process.env.MISTRAL_API_KEY;
+  return merged;
+}
+
+function withDeadline<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | null> {
+  if (signal.aborted) return Promise.resolve(null);
+  return new Promise<T | null>((resolve, reject) => {
+    const onAbort = () => resolve(null);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      }
+    );
+  });
+}
+
+async function runQueryProvider(
+  provider: string,
+  query: string,
+  keys: ProviderKeys,
+  log: Logger,
+  maxChars: number,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const mergedKeys = withEnvKeys(keys);
+
+  // Special case: exa_mcp_mistral combo not in shared map
+  if (provider === "exa_mcp_mistral") {
+    return searchViaExaMcpWithMistral(query, mergedKeys.MISTRAL_API_KEY || "", log, maxChars, signal);
+  }
+  const fn = queryProviderFn(provider);
+  if (!fn) return null;
+  return fn(query, mergedKeys, log, maxChars, signal);
+}
+
+async function runUrlProvider(
+  provider: string,
+  url: string,
+  keys: ProviderKeys,
+  log: Logger,
+  maxChars: number,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const fn = urlProviderFn(provider);
+  if (!fn) return null;
+  return fn(url, withEnvKeys(keys), log, maxChars, signal);
+}
+
+function budgetStopped(budget: ResolutionBudget): boolean {
+  return budget.getState().stopReason !== null;
+}
+
+// Run providers sequentially with budget, shared deadline and circuit breaker
+export async function runProvidersSequential(
+  query: string,
+  keys: ProviderKeys,
+  providerNames: string[],
+  maxChars: number,
+  budget: ResolutionBudget,
+  log: Logger
+): Promise<{ content: string; provider: string }> {
+  const mergedKeys = withEnvKeys(keys);
+  const seen = new Set<string>();
+  for (const name of providerNames) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
+    if (circuitBreakers.isOpen(name)) continue;
+    if (!budget.reserve(isPaidProvider(name))) {
+      if (budgetStopped(budget)) break;
+      continue;
+    }
+
+    const signal = budget.getSignal();
+    const start = nowMs();
+    try {
+      const result = await withDeadline(
+        runQueryProvider(name, query, keys, log, maxChars, signal),
+        signal
+      );
+      budget.complete(nowMs() - start);
+      if (result) {
+        circuitBreakers.recordSuccess(name);
+        return { content: result, provider: name };
+      }
+      circuitBreakers.recordFailure(name);
+    } catch {
+      budget.complete(nowMs() - start);
+      circuitBreakers.recordFailure(name);
+    }
+  }
+  throw new Error(NO_QUERY_RESULTS);
+}
+
+// Reserve all parallel slots before dispatch, then run them under one deadline
+export async function runProvidersParallel(
+  query: string,
+  keys: ProviderKeys,
+  providerNames: string[],
+  maxChars: number,
+  budget: ResolutionBudget,
+  log: Logger
+): Promise<{ content: string; provider: string }> {
+  const mergedKeys = withEnvKeys(keys);
+  const seen = new Set<string>();
+  const reserved: string[] = [];
+  for (const name of providerNames) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
+    if (circuitBreakers.isOpen(name)) continue;
+    if (budget.reserve(isPaidProvider(name))) {
+      reserved.push(name);
+    } else if (budgetStopped(budget)) {
+      break;
+    }
+  }
+
+  if (reserved.length === 0) {
+    throw new Error(NO_QUERY_RESULTS);
+  }
+
+  const signal = budget.getSignal();
+  const results = await Promise.all(
+    reserved.map(async (name) => {
+      const start = nowMs();
+      try {
+        const result = await withDeadline(
+          runQueryProvider(name, query, keys, log, maxChars, signal),
+          signal
+        );
+        budget.complete(nowMs() - start);
+        if (result) {
+          circuitBreakers.recordSuccess(name);
+          return { content: result, provider: name };
+        }
+        circuitBreakers.recordFailure(name);
+        return null;
+      } catch {
+        budget.complete(nowMs() - start);
+        circuitBreakers.recordFailure(name);
+        return null;
+      }
+    })
+  );
+
+  const successful = results.filter((r): r is { content: string; provider: string } => r !== null);
+  if (successful.length === 0) {
+    throw new Error(NO_QUERY_RESULTS);
+  }
+  const combined = successful
+    .map((r) => `## Results from ${r.provider}\n\n${r.content}`)
+    .join("\n\n---\n\n");
+  return { content: combined, provider: successful.map((r) => r.provider).join("+") };
+}
+
+export async function resolveUrl(
+  url: string,
+  keys: ProviderKeys,
+  maxChars: number,
+  budget: ResolutionBudget,
+  log: Logger,
+  providerOrder: string[]
+): Promise<string> {
+  const mergedKeys = withEnvKeys(keys);
+  const seen = new Set<string>();
+  for (const name of providerOrder) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
+    if (circuitBreakers.isOpen(name)) continue;
+    if (!budget.reserve(isPaidProvider(name))) {
+      if (budgetStopped(budget)) break;
+      continue;
+    }
+
+    const signal = budget.getSignal();
+    const start = nowMs();
+    try {
+      const result = await withDeadline(
+        runUrlProvider(name, url, keys, log, maxChars, signal),
+        signal
+      );
+      budget.complete(nowMs() - start);
+      if (result) {
+        circuitBreakers.recordSuccess(name);
+        return result;
+      }
+      circuitBreakers.recordFailure(name);
+    } catch {
+      budget.complete(nowMs() - start);
+      circuitBreakers.recordFailure(name);
+    }
+  }
+
+  throw new Error(NO_URL_CONTENT);
+}
+
+export async function resolveQuery(
+  query: string,
+  keys: ProviderKeys,
+  maxChars: number,
+  budget: ResolutionBudget,
+  log: Logger,
+  providerOrder: string[]
+): Promise<string> {
+  const result = await runProvidersSequential(query, keys, providerOrder, maxChars, budget, log);
+  return result.content;
+}
+
+export function normalizeQueryProviders(providerIds: string[], keys: ProviderKeys): string[] {
+  const normalized: string[] = [];
+  const seen = new Set<string>();
+  for (const id of providerIds) {
+    const name = id === "mistral" ? "mistral_websearch" : id;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    normalized.push(name);
+  }
+  const hasMistral = !!(keys.MISTRAL_API_KEY || process.env.MISTRAL_API_KEY);
+  if (hasMistral && normalized.includes("exa_mcp") && normalized.includes("mistral_websearch")) {
+    return normalized
+      .filter((id) => id !== "mistral_websearch")
+      .map((id) => (id === "exa_mcp" ? "exa_mcp_mistral" : id));
+  }
+  if (!hasMistral) return normalized;
+  if (normalized.includes("mistral_websearch")) {
+    return normalized.filter((id) => id !== "duckduckgo");
+  }
+  return normalized;
+}

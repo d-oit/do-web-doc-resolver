@@ -1,13 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ResolutionBudget, planProviderOrder, detectJsHeavy, isPaidProvider, hasProviderKey } from "@/lib/routing";
-import { CircuitBreakerRegistry } from "@/lib/circuit-breaker";
+import { ResolutionBudget, planProviderOrder, detectJsHeavy } from "@/lib/routing";
 import { scoreContent, QualityScore } from "@/lib/quality";
 
 import * as cache from "@/lib/cache";
 import { save as saveRecord } from "@/lib/records";
 import { Logger } from "@/lib/log";
-import { searchViaExaMcpWithMistral } from "@/lib/resolvers/query";
-import { isUrl, queryProviders, urlProviders, ProviderKeys } from "@/lib/resolvers/index";
+import { isUrl, ProviderKeys } from "@/lib/resolvers/index";
+import {
+  withEnvKeys,
+  normalizeQueryProviders,
+  resolveUrl,
+  resolveQuery,
+  runProvidersParallel,
+  runProvidersSequential,
+} from "@/lib/provider-runner";
 import { validateResolveRequest, validateUrlForFetchAsync } from "@/lib/validation";
 import { enforceRateLimit, getClientIdentifier } from "@/lib/rate-limit";
 import { BodyTooLargeError, readJsonWithLimit } from "@/lib/body-limit";
@@ -33,18 +39,6 @@ function isCachedResolution(value: unknown): value is CachedResolution {
     !!record.quality &&
     typeof record.quality === "object"
   );
-}
-
-function withEnvKeys(keys: ProviderKeys): ProviderKeys {
-  const merged: ProviderKeys = { ...keys };
-  if (!merged.EXA_API_KEY && process.env.EXA_API_KEY) merged.EXA_API_KEY = process.env.EXA_API_KEY;
-  if (!merged.SERPER_API_KEY && process.env.SERPER_API_KEY) merged.SERPER_API_KEY = process.env.SERPER_API_KEY;
-  if (!merged.BRAVE_API_KEY && process.env.BRAVE_API_KEY) merged.BRAVE_API_KEY = process.env.BRAVE_API_KEY;
-  if (!merged.MOJEEK_API_KEY && process.env.MOJEEK_API_KEY) merged.MOJEEK_API_KEY = process.env.MOJEEK_API_KEY;
-  if (!merged.TAVILY_API_KEY && process.env.TAVILY_API_KEY) merged.TAVILY_API_KEY = process.env.TAVILY_API_KEY;
-  if (!merged.FIRECRAWL_API_KEY && process.env.FIRECRAWL_API_KEY) merged.FIRECRAWL_API_KEY = process.env.FIRECRAWL_API_KEY;
-  if (!merged.MISTRAL_API_KEY && process.env.MISTRAL_API_KEY) merged.MISTRAL_API_KEY = process.env.MISTRAL_API_KEY;
-  return merged;
 }
 
 function readString(value: unknown): string | undefined {
@@ -79,194 +73,6 @@ function hasCallerSuppliedKeys(keys: ProviderKeys): boolean {
 
 function retryAfterSeconds(resetAt: number): string {
   return String(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)));
-}
-
-// Singleton circuit breaker registry (survives across warm invocations)
-const circuitBreakers = new CircuitBreakerRegistry();
-
-// Query provider functions using Logger
-async function runQueryProvider(
-  provider: string,
-  query: string,
-  keys: ProviderKeys,
-  log: Logger,
-  maxChars: number
-): Promise<string | null> {
-  const mergedKeys = withEnvKeys(keys);
-
-  // Special case: exa_mcp_mistral combo not in shared map
-  if (provider === "exa_mcp_mistral") {
-    return searchViaExaMcpWithMistral(query, mergedKeys.MISTRAL_API_KEY || "", log, maxChars);
-  }
-  // Validate provider against allowlist before dynamic dispatch
-  const allowedProviders = ["exa_mcp", "exa", "serper", "brave", "mojeek", "wikipedia", "tavily", "duckduckgo", "mistral_websearch"];
-  if (!allowedProviders.includes(provider)) return null;
-  const fn = queryProviders[provider];
-  if (!fn) return null;
-  return fn(query, mergedKeys, log, maxChars);
-}
-
-// URL provider functions using Logger
-async function runUrlProvider(
-  provider: string,
-  url: string,
-  keys: ProviderKeys,
-  log: Logger,
-  maxChars: number
-): Promise<string | null> {
-  // Validate provider against allowlist before dynamic dispatch
-  const allowedProviders = ["llms_txt", "jina", "firecrawl", "direct_fetch", "mistral_browser"];
-  if (!allowedProviders.includes(provider)) return null;
-  const fn = urlProviders[provider];
-  if (!fn) return null;
-  return fn(url, withEnvKeys(keys), log, maxChars);
-}
-
-// Run providers sequentially with budget and circuit breaker
-async function runProvidersSequential(
-  query: string,
-  keys: ProviderKeys,
-  providerNames: string[],
-  maxChars: number,
-  budget: ResolutionBudget,
-  log: Logger
-): Promise<{ content: string; provider: string }> {
-  const mergedKeys = withEnvKeys(keys);
-  for (const name of providerNames) {
-    const paid = isPaidProvider(name);
-    if (!budget.hasCapacity()) break;
-    if (paid && !budget.canAffordPaid()) continue;
-    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
-    if (circuitBreakers.isOpen(name)) continue;
-
-    const start = Date.now();
-    try {
-      const result = await runQueryProvider(name, query, keys, log, maxChars);
-      const latency = Date.now() - start;
-      budget.recordAttempt(paid, latency);
-      if (result) {
-        circuitBreakers.recordSuccess(name);
-        return { content: result, provider: name };
-      }
-      circuitBreakers.recordFailure(name);
-    } catch {
-      budget.recordAttempt(paid, Date.now() - start);
-      circuitBreakers.recordFailure(name);
-    }
-  }
-  throw new Error("No search results found for query. Try adding API keys for better results.");
-}
-
-// Run multiple providers in parallel with budget and circuit breaker
-async function runProvidersParallel(
-  query: string,
-  keys: ProviderKeys,
-  providerNames: string[],
-  maxChars: number,
-  budget: ResolutionBudget,
-  log: Logger
-): Promise<{ content: string; provider: string }> {
-  const mergedKeys = withEnvKeys(keys);
-  if (!budget.hasCapacity()) {
-    throw new Error("No search results found for query. Try adding API keys for better results.");
-  }
-  const eligible = providerNames.filter((name) => {
-    const paid = isPaidProvider(name);
-    if (paid && !budget.canAffordPaid()) return false;
-    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) return false;
-    if (circuitBreakers.isOpen(name)) return false;
-    return true;
-  });
-
-  const results = await Promise.all(
-    eligible.map(async (name) => {
-      const start = Date.now();
-      try {
-        const result = await runQueryProvider(name, query, keys, log, maxChars);
-        budget.recordAttempt(isPaidProvider(name), Date.now() - start);
-        if (result) {
-          circuitBreakers.recordSuccess(name);
-          return { content: result, provider: name };
-        }
-        circuitBreakers.recordFailure(name);
-        return null;
-      } catch {
-        budget.recordAttempt(isPaidProvider(name), Date.now() - start);
-        circuitBreakers.recordFailure(name);
-        return null;
-      }
-    })
-  );
-
-  const successful = results.filter((r): r is { content: string; provider: string } => r !== null);
-  if (successful.length === 0) {
-    throw new Error("No search results found for query. Try adding API keys for better results.");
-  }
-  const combined = successful
-    .map((r) => `## Results from ${r.provider}\n\n${r.content}`)
-    .join("\n\n---\n\n");
-  return { content: combined, provider: successful.map((r) => r.provider).join("+") };
-}
-
-async function resolveUrl(
-  url: string,
-  keys: ProviderKeys,
-  maxChars: number,
-  budget: ResolutionBudget,
-  log: Logger,
-  providerOrder: string[]
-): Promise<string> {
-  const mergedKeys = withEnvKeys(keys);
-  for (const name of providerOrder) {
-    const paid = isPaidProvider(name);
-    if (!budget.hasCapacity()) break;
-    if (paid && !budget.canAffordPaid()) continue;
-    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
-    if (circuitBreakers.isOpen(name)) continue;
-
-    const start = Date.now();
-    try {
-      const result = await runUrlProvider(name, url, keys, log, maxChars);
-      budget.recordAttempt(paid, Date.now() - start);
-      if (result) {
-        circuitBreakers.recordSuccess(name);
-        return result;
-      }
-      circuitBreakers.recordFailure(name);
-    } catch {
-      budget.recordAttempt(paid, Date.now() - start);
-      circuitBreakers.recordFailure(name);
-    }
-  }
-
-  throw new Error("Failed to extract content from URL");
-}
-
-async function resolveQuery(
-  query: string,
-  keys: ProviderKeys,
-  maxChars: number,
-  budget: ResolutionBudget,
-  log: Logger,
-  providerOrder: string[]
-): Promise<string> {
-  const result = await runProvidersSequential(query, keys, providerOrder, maxChars, budget, log);
-  return result.content;
-}
-
-function normalizeQueryProviders(providerIds: string[], keys: ProviderKeys): string[] {
-  const normalized = providerIds.map((id) => (id === "mistral" ? "mistral_websearch" : id));
-  const hasMistral = !!(keys.MISTRAL_API_KEY || process.env.MISTRAL_API_KEY);
-  if (hasMistral && normalized.includes("exa_mcp") && normalized.includes("mistral_websearch")) {
-    return normalized
-      .filter((id) => id !== "mistral_websearch")
-      .map((id) => (id === "exa_mcp" ? "exa_mcp_mistral" : id));
-  }
-  if (!hasMistral) return normalized;
-  if (normalized.includes("mistral_websearch")) {
-    return normalized.filter((id) => id !== "duckduckgo");
-  }
-  return normalized;
 }
 
 export async function POST(request: NextRequest) {
@@ -403,20 +209,24 @@ export async function POST(request: NextRequest) {
     let markdown: string;
     let provider: string;
 
-    if (urlMode) {
-      markdown = await resolveUrl(rawInput, effectiveKeys, maxChars, budget, log, providerOrder);
-      provider = "cascade";
-    } else if (normalizedProviders.length === 0) {
-      markdown = await resolveQuery(rawInput, effectiveKeys, maxChars, budget, log, providerOrder);
-      provider = "cascade";
-    } else if (deepResearch) {
-      const res = await runProvidersParallel(rawInput, effectiveKeys, providerOrder, maxChars, budget, log);
-      markdown = res.content;
-      provider = res.provider;
-    } else {
-      const res = await runProvidersSequential(rawInput, effectiveKeys, providerOrder, maxChars, budget, log);
-      markdown = res.content;
-      provider = res.provider;
+    try {
+      if (urlMode) {
+        markdown = await resolveUrl(rawInput, effectiveKeys, maxChars, budget, log, providerOrder);
+        provider = "cascade";
+      } else if (normalizedProviders.length === 0) {
+        markdown = await resolveQuery(rawInput, effectiveKeys, maxChars, budget, log, providerOrder);
+        provider = "cascade";
+      } else if (deepResearch) {
+        const res = await runProvidersParallel(rawInput, effectiveKeys, providerOrder, maxChars, budget, log);
+        markdown = res.content;
+        provider = res.provider;
+      } else {
+        const res = await runProvidersSequential(rawInput, effectiveKeys, providerOrder, maxChars, budget, log);
+        markdown = res.content;
+        provider = res.provider;
+      }
+    } finally {
+      budget.dispose();
     }
 
     // Enforce the requested output limit for every mode, including parallel

@@ -23,7 +23,8 @@ export type ProviderFn = (
   query: string,
   keys: ProviderKeys,
   log: Logger,
-  maxChars?: number
+  maxChars?: number,
+  signal?: AbortSignal
 ) => Promise<string | null>;
 
 export interface ProviderKeys {
@@ -39,26 +40,29 @@ export interface ProviderKeys {
 export { isUrl } from "@/lib/is-url";
 
 export const queryProviders: Record<string, ProviderFn> = {
-  exa_mcp: async (q, _k, log, maxChars) => searchViaExaMcp(q, log, maxChars),
-  exa: async (q, k, log, maxChars) => searchViaExaSdk(q, k.EXA_API_KEY || "", log, maxChars),
-  serper: async (q, k, log, maxChars) => searchViaSerper(q, k.SERPER_API_KEY || "", log, maxChars),
-  brave: async (q, k, log, maxChars) => searchViaBrave(q, k.BRAVE_API_KEY || "", log, maxChars),
-  mojeek: async (q, k, log, maxChars) => searchViaMojeek(q, k.MOJEEK_API_KEY || "", log, maxChars),
-  wikipedia: async (q, _k, log, maxChars) => searchViaWikipedia(q, log, maxChars),
-  tavily: async (q, k, log, maxChars) => searchViaTavily(q, k.TAVILY_API_KEY || "", log, maxChars),
-  duckduckgo: async (q, _k, log, maxChars) =>
-    (await searchViaDuckDuckGoLite(q, log, maxChars)) || (await searchViaDuckDuckGoFree(q, log, maxChars)),
-  mistral_websearch: async (q, k, log, maxChars) =>
-    searchViaMistralWeb(q, k.MISTRAL_API_KEY || "", log, maxChars),
+  exa_mcp: async (q, _k, log, maxChars, signal) => searchViaExaMcp(q, log, maxChars, signal),
+  exa: async (q, k, log, maxChars, signal) => searchViaExaSdk(q, k.EXA_API_KEY || "", log, maxChars, signal),
+  serper: async (q, k, log, maxChars, signal) => searchViaSerper(q, k.SERPER_API_KEY || "", log, maxChars, signal),
+  brave: async (q, k, log, maxChars, signal) => searchViaBrave(q, k.BRAVE_API_KEY || "", log, maxChars, signal),
+  mojeek: async (q, k, log, maxChars, signal) => searchViaMojeek(q, k.MOJEEK_API_KEY || "", log, maxChars, signal),
+  wikipedia: async (q, _k, log, maxChars, signal) => searchViaWikipedia(q, log, maxChars, signal),
+  tavily: async (q, k, log, maxChars, signal) => searchViaTavily(q, k.TAVILY_API_KEY || "", log, maxChars, signal),
+  duckduckgo: async (q, _k, log, maxChars, signal) => {
+    const lite = await searchViaDuckDuckGoLite(q, log, maxChars, signal);
+    if (lite || signal?.aborted) return lite;
+    return searchViaDuckDuckGoFree(q, log, maxChars, signal);
+  },
+  mistral_websearch: async (q, k, log, maxChars, signal) =>
+    searchViaMistralWeb(q, k.MISTRAL_API_KEY || "", log, maxChars, signal),
 };
 
 export const urlProviders: Record<string, ProviderFn> = {
-  llms_txt: async (q, _k, log, maxChars) => extractViaLlmsTxt(q, log, maxChars),
-  jina: async (q, _k, log, maxChars) => extractViaJina(q, log, maxChars),
-  firecrawl: async (q, k, log, maxChars) => extractViaFirecrawl(q, k.FIRECRAWL_API_KEY || "", log, maxChars),
-  direct_fetch: async (q, _k, log, maxChars) => extractViaDirectFetch(q, log, maxChars),
-  mistral_browser: async (q, k, log, maxChars) =>
-    extractViaMistralBrowser(q, k.MISTRAL_API_KEY || "", log, maxChars),
+  llms_txt: async (q, _k, log, maxChars, signal) => extractViaLlmsTxt(q, log, maxChars, signal),
+  jina: async (q, _k, log, maxChars, signal) => extractViaJina(q, log, maxChars, signal),
+  firecrawl: async (q, k, log, maxChars, signal) => extractViaFirecrawl(q, k.FIRECRAWL_API_KEY || "", log, maxChars, signal),
+  direct_fetch: async (q, _k, log, maxChars, signal) => extractViaDirectFetch(q, log, maxChars, signal),
+  mistral_browser: async (q, k, log, maxChars, signal) =>
+    extractViaMistralBrowser(q, k.MISTRAL_API_KEY || "", log, maxChars, signal),
 };
 
 export const paidProviders = new Set(["exa", "serper", "brave", "mojeek", "tavily", "firecrawl", "mistral_websearch", "mistral_browser"]);

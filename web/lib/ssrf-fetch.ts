@@ -34,7 +34,7 @@ export interface SsrfFetchOptions extends Omit<RequestInit, "signal"> {
   maxRedirects?: number;
   maxBytes?: number;
   lookup?: LookupFn;
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
   allowPrivateForTest?: boolean;
 }
 
@@ -251,8 +251,31 @@ async function pinnedFetch(
   maxBytes: number,
   signal?: AbortSignal
 ): Promise<Response> {
+  if (signal?.aborted) {
+    throw new SsrfBlockedError("Request aborted");
+  }
   return new Promise<Response>((resolve, reject) => {
-    const req = issuePinnedRequest(
+    let settled = false;
+    let req: http.ClientRequest | undefined;
+    const onAbort = () => {
+      req?.destroy(new SsrfBlockedError("Request aborted"));
+    };
+    const cleanup = () => {
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const finishResolve = (response: Response) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(response);
+    };
+    const finishReject = (reason?: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(reason);
+    };
+    req = issuePinnedRequest(
       target,
       pinnedAddress,
       headers,
@@ -260,15 +283,15 @@ async function pinnedFetch(
       body,
       timeoutMs,
       maxBytes,
-      resolve,
-      reject
+      finishResolve,
+      finishReject
     );
     if (signal) {
-      signal.addEventListener(
-        "abort",
-        () => req.destroy(new SsrfBlockedError("Request aborted")),
-        { once: true }
-      );
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
     }
     writeRequestBody(req, body);
     req.end();
