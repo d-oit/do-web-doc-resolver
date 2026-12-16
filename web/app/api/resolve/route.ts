@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ResolutionBudget, planProviderOrder, detectJsHeavy, isPaidProvider } from "@/lib/routing";
+import { ResolutionBudget, planProviderOrder, detectJsHeavy, isPaidProvider, hasProviderKey } from "@/lib/routing";
 import { CircuitBreakerRegistry } from "@/lib/circuit-breaker";
 import { scoreContent, QualityScore } from "@/lib/quality";
 
@@ -125,9 +125,12 @@ async function runProvidersSequential(
   budget: ResolutionBudget,
   log: Logger
 ): Promise<{ content: string; provider: string }> {
+  const mergedKeys = withEnvKeys(keys);
   for (const name of providerNames) {
     const paid = isPaidProvider(name);
-    if (!budget.canTry(paid)) break;
+    if (!budget.hasCapacity()) break;
+    if (paid && !budget.canAffordPaid()) continue;
+    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
     if (circuitBreakers.isOpen(name)) continue;
 
     const start = Date.now();
@@ -157,8 +160,14 @@ async function runProvidersParallel(
   budget: ResolutionBudget,
   log: Logger
 ): Promise<{ content: string; provider: string }> {
+  const mergedKeys = withEnvKeys(keys);
+  if (!budget.hasCapacity()) {
+    throw new Error("No search results found for query. Try adding API keys for better results.");
+  }
   const eligible = providerNames.filter((name) => {
-    if (!budget.canTry(isPaidProvider(name))) return false;
+    const paid = isPaidProvider(name);
+    if (paid && !budget.canAffordPaid()) return false;
+    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) return false;
     if (circuitBreakers.isOpen(name)) return false;
     return true;
   });
@@ -201,9 +210,12 @@ async function resolveUrl(
   log: Logger,
   providerOrder: string[]
 ): Promise<string> {
+  const mergedKeys = withEnvKeys(keys);
   for (const name of providerOrder) {
     const paid = isPaidProvider(name);
-    if (!budget.canTry(paid)) break;
+    if (!budget.hasCapacity()) break;
+    if (paid && !budget.canAffordPaid()) continue;
+    if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
     if (circuitBreakers.isOpen(name)) continue;
 
     const start = Date.now();
