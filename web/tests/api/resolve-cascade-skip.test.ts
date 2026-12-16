@@ -7,7 +7,9 @@ const providerCalls = vi.hoisted(() => ({
   urlContent: new Map<string, string | null>(),
 }));
 
-vi.mock("../../lib/resolvers/index", () => {
+vi.mock("../../lib/resolvers/index", async () => {
+  const { acceptableContent } = await import("../helpers/acceptable-content");
+
   function isUrl(input: string): boolean {
     return /^https?:\/\//i.test(input.trim());
   }
@@ -17,7 +19,7 @@ vi.mock("../../lib/resolvers/index", () => {
     if (providerCalls.queryContent.has(name)) {
       return providerCalls.queryContent.get(name) ?? null;
     }
-    return `${name} result for ${query}`;
+    return acceptableContent(`${name} result`, query);
   }
 
   async function trackUrl(name: string, url: string): Promise<string | null> {
@@ -25,7 +27,7 @@ vi.mock("../../lib/resolvers/index", () => {
     if (providerCalls.urlContent.has(name)) {
       return providerCalls.urlContent.get(name) ?? null;
     }
-    return `${name} result for ${url}`;
+    return acceptableContent(`${name} result`, url);
   }
 
   return {
@@ -64,6 +66,7 @@ import { POST } from "../../app/api/resolve/route";
 import * as cache from "../../lib/cache";
 import { createSessionToken, SESSION_COOKIE } from "../../lib/session";
 import { ResolutionBudget } from "../../lib/routing";
+import { acceptableContent } from "../helpers/acceptable-content";
 
 function request(body: unknown, token?: string): NextRequest {
   const headers: Record<string, string> = { "content-type": "application/json" };
@@ -94,7 +97,10 @@ describe("free cascade skips ineligible providers", () => {
 
   it("free JS-heavy URL skips paid providers and reaches jina", async () => {
     const { token } = createSessionToken();
-    providerCalls.urlContent.set("jina", "jina extracted content that is long enough to pass");
+    providerCalls.urlContent.set(
+      "jina",
+      acceptableContent("jina extracted content that is long enough to pass")
+    );
     const response = await POST(
       request({ url: "https://notion.so/test-page-123", profile: "free" }, token)
     );
@@ -112,7 +118,10 @@ describe("free cascade skips ineligible providers", () => {
   it("free JS-heavy URL falls through to direct_fetch when jina is thin", async () => {
     const { token } = createSessionToken();
     providerCalls.urlContent.set("jina", null);
-    providerCalls.urlContent.set("direct_fetch", "direct fetch content that is long enough");
+    providerCalls.urlContent.set(
+      "direct_fetch",
+      acceptableContent("direct fetch content that is long enough")
+    );
     const response = await POST(
       request({ url: "https://notion.so/test-page-123", profile: "free" }, token)
     );
@@ -129,7 +138,10 @@ describe("free cascade skips ineligible providers", () => {
     vi.stubEnv("MISTRAL_API_KEY", "test-mistral-key");
     const { token } = createSessionToken();
     providerCalls.queryContent.set("exa_mcp", null);
-    providerCalls.queryContent.set("duckduckgo", "duckduckgo results that are long enough");
+    providerCalls.queryContent.set(
+      "duckduckgo",
+      acceptableContent("duckduckgo results that are long enough", "free cascade test")
+    );
     const response = await POST(request({ query: "free cascade test", profile: "free" }, token));
     const data = await response.json();
 

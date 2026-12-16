@@ -1,6 +1,8 @@
+// biome-ignore-all lint/correctness/useQwikValidLexicalScope: Resolver route helpers are not Qwik $() scopes.
 import { NextRequest, NextResponse } from "next/server";
 import { ResolutionBudget, planProviderOrder, detectJsHeavy } from "@/lib/routing";
-import { scoreContent, type QualityScore } from "@/lib/quality";
+import type { QualityScore } from "@/lib/quality";
+import type { ProviderCandidate } from "@/lib/provider-select";
 
 import * as cache from "@/lib/cache";
 import { save as saveRecord } from "@/lib/records";
@@ -110,6 +112,7 @@ interface ResolvePayload {
   quality: QualityScore;
   budget: ReturnType<ResolutionBudget["getState"]>;
   cache_hit: boolean;
+  fallback: boolean;
 }
 
 export async function POST(request: NextRequest) {
@@ -237,6 +240,7 @@ export async function POST(request: NextRequest) {
           quality: cached.quality,
           budget: budget.getState(),
           cache_hit: true,
+          fallback: false,
         };
         if (streamRequested) {
           return ndjsonResponse(singleEventStream({ event: "final", ...payload }), session);
@@ -245,19 +249,19 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const finalize = async (markdown: string, provider: string): Promise<ResolvePayload> => {
+    const finalize = async (candidate: ProviderCandidate): Promise<ResolvePayload> => {
       // Enforce the requested output limit for every mode, including parallel
       // fan-out where each provider already truncated but the combined result
-      // can exceed the limit.
-      const finalMarkdown = truncateChars(markdown, maxChars);
-
-      // Match the Python cascade: score against the query for query mode;
-      // a plain URL resolve has no relevance context to score against.
-      const quality: QualityScore = scoreContent(finalMarkdown, undefined, urlMode ? undefined : rawInput);
+      // can exceed the limit. Quality was assessed on the larger sample before
+      // this display truncation, so a small output budget does not cause retries.
+      const finalMarkdown = truncateChars(candidate.content, maxChars);
+      const quality = candidate.quality;
+      const provider = candidate.provider;
 
       // Store provenance only. Budget counters describe this execution, not the
-      // cached result, so they must not be replayed on a later hit.
-      if (cacheWriteEnabled) {
+      // cached result, so they must not be replayed on a later hit. A marked
+      // low-quality fallback is never written as an ordinary cache entry.
+      if (cacheWriteEnabled && !candidate.fallback) {
         await cache.set(descriptor, { markdown: finalMarkdown, provider, quality });
       }
 
@@ -276,15 +280,14 @@ export async function POST(request: NextRequest) {
         quality,
         budget: budget.getState(),
         cache_hit: false,
+        fallback: candidate.fallback,
       };
     };
 
-    const executeCascade = async (
-      observer?: CascadeObserver
-    ): Promise<{ content: string; provider: string }> => {
+    const executeCascade = async (observer?: CascadeObserver): Promise<ProviderCandidate> => {
       try {
         if (urlMode) {
-          const content = await resolveUrl(
+          const candidate = await resolveUrl(
             rawInput,
             effectiveKeys,
             maxChars,
@@ -293,10 +296,10 @@ export async function POST(request: NextRequest) {
             providerOrder,
             observer
           );
-          return { content, provider: "cascade" };
+          return { ...candidate, provider: "cascade" };
         }
         if (normalizedProviders.length === 0) {
-          const content = await resolveQuery(
+          const candidate = await resolveQuery(
             rawInput,
             effectiveKeys,
             maxChars,
@@ -305,10 +308,10 @@ export async function POST(request: NextRequest) {
             providerOrder,
             observer
           );
-          return { content, provider: "cascade" };
+          return { ...candidate, provider: "cascade" };
         }
         if (deepResearch) {
-          const result = await runProvidersParallel(
+          const candidate = await runProvidersParallel(
             rawInput,
             effectiveKeys,
             providerOrder,
@@ -317,9 +320,9 @@ export async function POST(request: NextRequest) {
             log,
             observer
           );
-          return result;
+          return candidate;
         }
-        const result = await runProvidersSequential(
+        const candidate = await runProvidersSequential(
           rawInput,
           effectiveKeys,
           providerOrder,
@@ -328,7 +331,7 @@ export async function POST(request: NextRequest) {
           log,
           observer
         );
-        return result;
+        return candidate;
       } finally {
         budget.dispose();
       }
@@ -352,8 +355,8 @@ export async function POST(request: NextRequest) {
             onContent: (provider, content) => emit({ event: "content", provider, markdown: content }),
           };
           try {
-            const { content, provider } = await executeCascade(observer);
-            const payload = await finalize(content, provider);
+            const candidate = await executeCascade(observer);
+            const payload = await finalize(candidate);
             emit({ event: "final", ...payload });
           } catch (err) {
             const message = err instanceof Error ? err.message : "Internal error";
@@ -367,8 +370,8 @@ export async function POST(request: NextRequest) {
       return ndjsonResponse(stream, session);
     }
 
-    const { content, provider } = await executeCascade();
-    const payload = await finalize(content, provider);
+    const candidate = await executeCascade();
+    const payload = await finalize(candidate);
     return applySessionCookie(NextResponse.json(payload), session);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Internal error";

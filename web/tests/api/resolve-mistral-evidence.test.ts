@@ -87,12 +87,17 @@ describe("Mistral retrieval evidence in the resolve cascade", () => {
               {
                 title: "Rust (programming language)",
                 snippet:
-                  "Rust is a general-purpose programming language emphasizing performance, type safety, and concurrency.",
+                  "Rust is a general-purpose programming language emphasizing performance, type safety, and concurrency. It prevents memory errors without a garbage collector and supports safe systems programming.",
               },
               {
                 title: "Cargo (software)",
                 snippet:
-                  "Cargo is the Rust package manager and build system used to manage dependencies and compile crates.",
+                  "Cargo is the Rust package manager and build system used to manage dependencies, compile crates, run tests, and publish packages to crates.io for the Rust community.",
+              },
+              {
+                title: "Ownership (programming)",
+                snippet:
+                  "Ownership is Rust's central model for memory management. It enforces strict rules at compile time so references stay valid without runtime overhead.",
               },
             ],
           },
@@ -104,7 +109,7 @@ describe("Mistral retrieval evidence in the resolve cascade", () => {
 
     const { token } = createSessionToken();
     const body = {
-      query: "mistral evidence cascade fallback",
+      query: "Rust programming language",
       providers: ["mistral_websearch", "wikipedia"],
       profile: "balanced",
       maxChars: 500,

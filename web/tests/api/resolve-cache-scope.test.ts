@@ -11,7 +11,9 @@ const providerState = vi.hoisted(() => ({
   content: new Map<string, string>(),
 }));
 
-vi.mock("../../lib/resolvers/index", () => {
+vi.mock("../../lib/resolvers/index", async () => {
+  const { acceptableContent } = await import("../helpers/acceptable-content");
+
   function makeProvider(name: string) {
     return async function provider(
       query: string,
@@ -27,8 +29,8 @@ vi.mock("../../lib/resolvers/index", () => {
         maxChars,
         hasSerperKey: callerKey,
       });
-      const base = providerState.content.get(name) ?? `${name} result for ${query}`;
-      return callerKey ? `${base} (caller key)` : base;
+      const base = providerState.content.get(name) ?? acceptableContent(name, query);
+      return callerKey ? acceptableContent(`${name} caller key`, query) : base;
     };
   }
 
@@ -62,6 +64,7 @@ vi.mock("../../lib/records", () => ({
 import { POST } from "../../app/api/resolve/route";
 import * as cache from "../../lib/cache";
 import { createSessionToken, SESSION_COOKIE } from "../../lib/session";
+import { acceptableContent } from "../helpers/acceptable-content";
 
 interface ResolveBody {
   query?: string;
@@ -114,21 +117,24 @@ describe("POST /api/resolve cache scope", () => {
 
   it("hits for the same session and equivalent options", async () => {
     const { token } = createSessionToken();
-    providerState.content.set("serper", "first result");
+    const content = acceptableContent("first result", QUERY);
+    const display = content.slice(0, 500);
+    providerState.content.set("serper", content);
 
     const first = await resolve(
       { ...BASE_OPTIONS, profile: "balanced", deepResearch: false },
       token
     );
     expect(first.response.status).toBe(200);
+    expect(first.data.fallback).toBe(false);
     expect(first.data.cache_hit).toBe(false);
-    expect(first.data.markdown).toBe("first result");
+    expect(first.data.markdown).toBe(display);
     expect(providerState.calls).toHaveLength(1);
 
     const second = await resolve(BASE_OPTIONS, token);
     expect(second.response.status).toBe(200);
     expect(second.data.cache_hit).toBe(true);
-    expect(second.data.markdown).toBe("first result");
+    expect(second.data.markdown).toBe(display);
     expect(second.data.provider).toBe("serper");
     expect(second.response.cookies.get(SESSION_COOKIE)).toBeDefined();
     expect(providerState.calls).toHaveLength(1);
@@ -143,8 +149,8 @@ describe("POST /api/resolve cache scope", () => {
 
   it.each(optionChanges)("misses when %s changes", async (_label, change) => {
     const { token } = createSessionToken();
-    providerState.content.set("serper", "first result");
-    providerState.content.set("tavily", "tavily result");
+    providerState.content.set("serper", acceptableContent("first result", QUERY));
+    providerState.content.set("tavily", acceptableContent("tavily result", QUERY));
 
     await resolve(BASE_OPTIONS, token);
     const changed = await resolve({ ...BASE_OPTIONS, ...change }, token);
@@ -156,7 +162,7 @@ describe("POST /api/resolve cache scope", () => {
   it("misses for a different session in the same process", async () => {
     const { token: tokenA } = createSessionToken();
     const { token: tokenB } = createSessionToken();
-    providerState.content.set("serper", "first result");
+    providerState.content.set("serper", acceptableContent("first result", QUERY));
 
     await resolve(BASE_OPTIONS, tokenA);
     const other = await resolve(BASE_OPTIONS, tokenB);
@@ -167,7 +173,9 @@ describe("POST /api/resolve cache scope", () => {
 
   it("does not let a caller key seed a default request", async () => {
     const { token } = createSessionToken();
-    providerState.content.set("serper", "provider result");
+    const content = acceptableContent("provider result", QUERY);
+    const display = content.slice(0, 500);
+    providerState.content.set("serper", content);
 
     const caller = await resolve(
       { ...BASE_OPTIONS, serper_api_key: "caller-secret" },
@@ -179,13 +187,15 @@ describe("POST /api/resolve cache scope", () => {
 
     const fallback = await resolve(BASE_OPTIONS, token);
     expect(fallback.data.cache_hit).toBe(false);
-    expect(fallback.data.markdown).toBe("provider result");
+    expect(fallback.data.markdown).toBe(display);
     expect(providerState.calls).toHaveLength(2);
   });
 
   it("does not let a caller key read or overwrite a default cache entry", async () => {
     const { token } = createSessionToken();
-    providerState.content.set("serper", "provider result");
+    const content = acceptableContent("provider result", QUERY);
+    const display = content.slice(0, 500);
+    providerState.content.set("serper", content);
 
     const seeded = await resolve(BASE_OPTIONS, token);
     expect(seeded.data.cache_hit).toBe(false);
@@ -199,13 +209,13 @@ describe("POST /api/resolve cache scope", () => {
 
     const fallback = await resolve(BASE_OPTIONS, token);
     expect(fallback.data.cache_hit).toBe(true);
-    expect(fallback.data.markdown).toBe("provider result");
+    expect(fallback.data.markdown).toBe(display);
     expect(providerState.calls).toHaveLength(2);
   });
 
   it("reports zero new attempts, original source and the current limit on a hit", async () => {
     const { token } = createSessionToken();
-    providerState.content.set("serper", "x".repeat(8000));
+    providerState.content.set("serper", acceptableContent("serper", QUERY, 8000));
 
     const first = await resolve(BASE_OPTIONS, token);
     expect(first.data.markdown).toHaveLength(500);
@@ -258,18 +268,20 @@ describe("POST /api/resolve cache scope", () => {
 
   it("refreshes the cache when skipCache is set", async () => {
     const { token } = createSessionToken();
-    providerState.content.set("serper", "first result");
+    providerState.content.set("serper", acceptableContent("first result", QUERY));
 
     await resolve(BASE_OPTIONS, token);
-    providerState.content.set("serper", "refreshed result");
+    const refreshedContent = acceptableContent("refreshed result", QUERY);
+    const refreshedDisplay = refreshedContent.slice(0, 500);
+    providerState.content.set("serper", refreshedContent);
 
     const refreshed = await resolve({ ...BASE_OPTIONS, skipCache: true }, token);
     expect(refreshed.data.cache_hit).toBe(false);
-    expect(refreshed.data.markdown).toBe("refreshed result");
+    expect(refreshed.data.markdown).toBe(refreshedDisplay);
 
     const hit = await resolve(BASE_OPTIONS, token);
     expect(hit.data.cache_hit).toBe(true);
-    expect(hit.data.markdown).toBe("refreshed result");
+    expect(hit.data.markdown).toBe(refreshedDisplay);
     expect(providerState.calls).toHaveLength(2);
   });
 });

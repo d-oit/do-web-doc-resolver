@@ -7,7 +7,9 @@ const providerState = vi.hoisted(() => ({
   deferred: new Map<string, { promise: Promise<string | null>; resolve: (value: string | null) => void }>(),
 }));
 
-vi.mock("../../lib/resolvers/index", () => {
+vi.mock("../../lib/resolvers/index", async () => {
+  const { acceptableContent } = await import("../helpers/acceptable-content");
+
   function isUrl(input: string): boolean {
     return /^https?:\/\//i.test(input.trim());
   }
@@ -20,7 +22,7 @@ vi.mock("../../lib/resolvers/index", () => {
       if (providerState.content.has(name)) {
         return providerState.content.get(name) ?? null;
       }
-      return `${name} result for ${input}`;
+      return acceptableContent(`${name} result`, input);
     };
   }
 
@@ -64,6 +66,7 @@ vi.mock("../../lib/records", () => ({
 import { POST } from "../../app/api/resolve/route";
 import * as cache from "../../lib/cache";
 import { createSessionToken, SESSION_COOKIE } from "../../lib/session";
+import { acceptableContent } from "../helpers/acceptable-content";
 
 type StreamEvent = Record<string, unknown>;
 
@@ -172,7 +175,8 @@ describe("POST /api/resolve NDJSON streaming", () => {
   it("streams per-provider events and a final payload for a sequential query cascade", async () => {
     const { token } = createSessionToken();
     providerState.content.set("exa_mcp", null);
-    providerState.content.set("wikipedia", "Wikipedia answer about streaming");
+    const wikipediaAnswer = acceptableContent("Wikipedia answer about streaming", "streaming cascade");
+    providerState.content.set("wikipedia", wikipediaAnswer);
 
     const response = await POST(
       request(
@@ -201,10 +205,10 @@ describe("POST /api/resolve NDJSON streaming", () => {
     expect(events[4]).toMatchObject({
       event: "content",
       provider: "wikipedia",
-      markdown: "Wikipedia answer about streaming",
+      markdown: wikipediaAnswer,
     });
     expect(events[5]).toMatchObject({ event: "final", provider: "wikipedia", cache_hit: false });
-    expect(events[5]?.markdown).toBe("Wikipedia answer about streaming");
+    expect(events[5]?.markdown).toBe(wikipediaAnswer);
     expect(events[5]?.budget).toMatchObject({ attempts: 2, paidAttempts: 0 });
     expect(events[5]?.quality).toBeTruthy();
   });
@@ -237,29 +241,32 @@ describe("POST /api/resolve NDJSON streaming", () => {
     expect([first.event, second.event]).toEqual(["provider_start", "provider_start"]);
     expect([first.provider, second.provider]).toEqual(["tavily", "serper"]);
 
-    providerState.deferred.get("tavily")!.resolve("Tavily findings");
+    const tavilyFindings = acceptableContent("Tavily findings", "deep research streaming");
+    const serperFindings = acceptableContent("Serper findings", "deep research streaming");
+    providerState.deferred.get("tavily")!.resolve(tavilyFindings);
     const tavilyEvents = await reader.collectUntil((event) => event.event === "content");
     expect(tavilyEvents[0]).toMatchObject({ event: "provider_result", provider: "tavily", ok: true });
     expect(tavilyEvents[1]).toMatchObject({
       event: "content",
       provider: "tavily",
-      markdown: "Tavily findings",
+      markdown: tavilyFindings,
     });
 
     // Serper was still pending when tavily content arrived: progressive delivery.
-    providerState.deferred.get("serper")!.resolve("Serper findings");
+    providerState.deferred.get("serper")!.resolve(serperFindings);
     const rest = await reader.drain();
     expect(rest.some((event) => event.event === "content" && event.provider === "serper")).toBe(true);
     const final = rest[rest.length - 1];
     expect(final).toMatchObject({ event: "final", provider: "tavily+serper", cache_hit: false });
-    expect(final?.markdown).toContain("## Results from tavily\n\nTavily findings");
-    expect(final?.markdown).toContain("## Results from serper\n\nSerper findings");
+    expect(final?.markdown).toContain(`## Results from tavily\n\n${tavilyFindings}`);
+    expect(final?.markdown).toContain(`## Results from serper\n\n${serperFindings}`);
     expect(final?.markdown).toContain("\n\n---\n\n");
   });
 
   it("streams a single final event on cache hits", async () => {
     const { token } = createSessionToken();
-    providerState.content.set("wikipedia", "cached stream content");
+    const cachedContent = acceptableContent("cached stream content", "cache stream");
+    providerState.content.set("wikipedia", cachedContent);
 
     const first = await POST(request({ query: "cache stream", providers: ["wikipedia"], profile: "free" }, token));
     expect(first.headers.get("content-type")).toContain("application/json");
@@ -276,7 +283,7 @@ describe("POST /api/resolve NDJSON streaming", () => {
       event: "final",
       cache_hit: true,
       provider: "wikipedia",
-      markdown: "cached stream content",
+      markdown: cachedContent,
     });
     expect(events[0]?.budget).toMatchObject({ attempts: 0, paidAttempts: 0 });
     expect(providerState.calls).toEqual(["wikipedia"]);
@@ -284,7 +291,8 @@ describe("POST /api/resolve NDJSON streaming", () => {
 
   it("streams URL provider events and final cascade result", async () => {
     const { token } = createSessionToken();
-    providerState.content.set("jina", "extracted page content that is long enough");
+    const extractedContent = acceptableContent("extracted page content that is long enough");
+    providerState.content.set("jina", extractedContent);
 
     const response = await POST(
       request({ url: "https://example.com/docs/page", profile: "free", stream: true }, token)
@@ -304,7 +312,7 @@ describe("POST /api/resolve NDJSON streaming", () => {
       event: "final",
       provider: "cascade",
       cache_hit: false,
-      markdown: "extracted page content that is long enough",
+      markdown: extractedContent,
     });
   });
 
@@ -344,7 +352,8 @@ describe("POST /api/resolve NDJSON streaming", () => {
 
   it("streams when the Accept header requests NDJSON", async () => {
     const { token } = createSessionToken();
-    providerState.content.set("wikipedia", "accepted stream content");
+    const acceptedContent = acceptableContent("accepted stream content", "accept header stream");
+    providerState.content.set("wikipedia", acceptedContent);
 
     const response = await POST(
       request(
@@ -359,7 +368,7 @@ describe("POST /api/resolve NDJSON streaming", () => {
     expect(events[events.length - 1]).toMatchObject({
       event: "final",
       provider: "wikipedia",
-      markdown: "accepted stream content",
+      markdown: acceptedContent,
     });
   });
 });
