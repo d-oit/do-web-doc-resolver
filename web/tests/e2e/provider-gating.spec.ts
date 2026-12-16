@@ -169,7 +169,8 @@ test.describe("Provider gating", () => {
 
     // Profile should still be custom after reload
     await expect(profileButton).toContainText("Custom");
-    await expect(page.locator("text=1 selected")).toBeVisible();
+    // Free profile has exa_mcp, wikipedia, duckduckgo; toggling exa_mcp off leaves 2.
+    await expect(page.locator("text=2 selected")).toBeVisible();
   });
 
   test("duckduckgo is styled as unavailable when mistral key is present", async ({ page }) => {
