@@ -9,10 +9,12 @@ This guide covers the environment variables and configuration files for do-web-d
 | `EXA_API_KEY` | Exa SDK | Exa MCP is free and runs first |
 | `TAVILY_API_KEY` | Tavily | Optional comprehensive search |
 | `SERPER_API_KEY` | Serper | Google search (2500 free credits) |
+| `BRAVE_API_KEY` | Brave | Brave Web Search (free monthly credits) |
+| `MOJEEK_API_KEY` | Mojeek | Mojeek Search API (pay-as-you-go) |
 | `FIRECRAWL_API_KEY` | Firecrawl | Optional deep extraction |
 | `MISTRAL_API_KEY` | Mistral | Optional AI-powered fallback |
 
-Exa MCP, Jina Reader, DuckDuckGo, and direct fetch are always available — **no API key required**.
+Exa MCP, Jina Reader, Wikipedia, DuckDuckGo, and direct fetch are always available — **no API key required**.
 
 ### Resolver Settings
 

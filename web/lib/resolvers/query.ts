@@ -294,3 +294,184 @@ export async function searchViaExaMcpWithMistral(query: string, apiKey: string, 
     return null;
   }
 }
+
+const HTML_ENTITIES: Record<string, string> = {
+  amp: "&",
+  apos: "'",
+  gt: ">",
+  lt: "<",
+  nbsp: " ",
+  quot: '"',
+};
+
+function decodeHtmlEntity(entity: string): string | null {
+  if (entity.startsWith("#")) {
+    const hex = entity.startsWith("#x") || entity.startsWith("#X");
+    const code = Number.parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
+    if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return null;
+    return String.fromCodePoint(code);
+  }
+  return HTML_ENTITIES[entity.toLowerCase()] ?? null;
+}
+
+function decodeHtmlEntities(text: string): string {
+  return text.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match, entity: string) => {
+    return decodeHtmlEntity(entity) ?? match;
+  });
+}
+
+function stripTags(text: string): string {
+  let out = "";
+  let inTag = false;
+  for (const ch of text) {
+    if (inTag) {
+      if (ch === ">") inTag = false;
+    } else if (ch === "<") {
+      inTag = true;
+    } else if (ch !== ">") {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function stripHtml(text: string): string {
+  // Decode once, then drop all markup, including nested or malformed tags.
+  const decoded = decodeHtmlEntities(text);
+  return stripTags(decoded).replace(/\s+/g, " ").trim();
+}
+
+function formatSearchResults(
+  results: Array<{
+    title?: string | undefined;
+    url?: string | undefined;
+    snippet?: string | undefined;
+  }>
+): string {
+  return results
+    .map((r) => {
+      const title = (r.title || "").trim();
+      const snippet = stripHtml(r.snippet || "");
+      if (!title || !snippet) return "";
+      return r.url
+        ? `## ${title}\n\n${snippet}\n\n[${r.url}](${r.url})`
+        : `## ${title}\n\n${snippet}`;
+    })
+    .filter(Boolean)
+    .join("\n\n---\n\n");
+}
+
+export async function searchViaWikipedia(query: string, log: Logger, maxChars: number = MAX_CHARS): Promise<string | null> {
+  const start = Date.now();
+  log.info("attempt", "wikipedia", { query: query.slice(0, 80) });
+  try {
+    const params = new URLSearchParams({
+      action: "query",
+      list: "search",
+      srsearch: query,
+      srlimit: "5",
+      srprop: "snippet",
+      format: "json",
+      formatversion: "2",
+    });
+    const res = await fetchWithTimeout(`https://en.wikipedia.org/w/api.php?${params.toString()}`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) {
+      const err = classifyError("wikipedia", new Error(`HTTP ${res.status}`), res.status);
+      log.info("failure", "wikipedia", { status: res.status, latencyMs: Date.now() - start, errorType: err.type });
+      return null;
+    }
+    const data = await res.json();
+    const results = ((data?.query?.search || []) as Array<{ title?: string; snippet?: string }>).map((r) => {
+      const title = (r.title || "").trim();
+      const url = title
+        ? `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_")).replace(
+            /[()]/g,
+            (c) => (c === "(" ? "%28" : "%29")
+          )}`
+        : "";
+      return { title, url, snippet: r.snippet };
+    });
+    const content = formatSearchResults(results);
+    if (content.length > MIN_CHARS) {
+      log.info("success", "wikipedia", { latencyMs: Date.now() - start, chars: content.length });
+      return content.slice(0, maxChars);
+    }
+    log.info("failure", "wikipedia", { latencyMs: Date.now() - start, reason: "thin_content" });
+    return null;
+  } catch {
+    log.info("failure", "wikipedia", { latencyMs: Date.now() - start });
+    return null;
+  }
+}
+
+export async function searchViaBrave(query: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS): Promise<string | null> {
+  if (!apiKey) return null;
+  const start = Date.now();
+  log.info("attempt", "brave", { query: query.slice(0, 80) });
+  try {
+    const params = new URLSearchParams({ q: query, count: "5" });
+    const res = await fetchWithTimeout(`https://api.search.brave.com/res/v1/web/search?${params.toString()}`, {
+      headers: { "X-Subscription-Token": apiKey, Accept: "application/json" },
+    });
+    if (!res.ok) {
+      const err = classifyError("brave", new Error(`HTTP ${res.status}`), res.status);
+      log.info("failure", "brave", { status: res.status, latencyMs: Date.now() - start, errorType: err.type });
+      return null;
+    }
+    const data = await res.json();
+    const results = ((data?.web?.results || []) as Array<{ title?: string; url?: string; description?: string }>).map(
+      (r) => ({ title: r.title, url: r.url, snippet: r.description })
+    );
+    const content = formatSearchResults(results);
+    if (content.length > MIN_CHARS) {
+      log.info("success", "brave", { latencyMs: Date.now() - start, chars: content.length });
+      return content.slice(0, maxChars);
+    }
+    log.info("failure", "brave", { latencyMs: Date.now() - start, reason: "thin_content" });
+    return null;
+  } catch {
+    log.info("failure", "brave", { latencyMs: Date.now() - start });
+    return null;
+  }
+}
+
+export async function searchViaMojeek(query: string, apiKey: string, log: Logger, maxChars: number = MAX_CHARS): Promise<string | null> {
+  if (!apiKey) return null;
+  const start = Date.now();
+  log.info("attempt", "mojeek", { query: query.slice(0, 80) });
+  try {
+    const params = new URLSearchParams({ q: query, api_key: apiKey, fmt: "json", t: "5" });
+    const res = await fetchWithTimeout(`https://api.mojeek.com/search?${params.toString()}`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) {
+      const err = classifyError("mojeek", new Error(`HTTP ${res.status}`), res.status);
+      log.info("failure", "mojeek", { status: res.status, latencyMs: Date.now() - start, errorType: err.type });
+      return null;
+    }
+    const data = await res.json();
+    const payload = data?.response || {};
+    const status = String(payload.status || "OK");
+    if (status.toUpperCase() !== "OK") {
+      log.info("failure", "mojeek", { latencyMs: Date.now() - start, reason: status });
+      return null;
+    }
+    const results = ((payload.results || []) as Array<{ title?: string; url?: string; desc?: string }>).map((r) => ({
+      title: r.title,
+      url: r.url,
+      snippet: r.desc,
+    }));
+    const content = formatSearchResults(results);
+    if (content.length > MIN_CHARS) {
+      log.info("success", "mojeek", { latencyMs: Date.now() - start, chars: content.length });
+      return content.slice(0, maxChars);
+    }
+    log.info("failure", "mojeek", { latencyMs: Date.now() - start, reason: "thin_content" });
+    return null;
+  } catch {
+    log.info("failure", "mojeek", { latencyMs: Date.now() - start });
+    return null;
+  }
+}

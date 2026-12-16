@@ -235,7 +235,19 @@ def plan_provider_order(
     else:
         # DuckDuckGo deprioritized due to instability (Alert 2026-04-20)
         # Serper deprioritized due to instability (Alert 2026-07-20 / Alert 2026-08-20)
-        base = ["exa_mcp", "exa", "tavily", "mistral_websearch", "serper", "duckduckgo"]
+        # Brave and Mojeek (keyed) sit ahead of Serper; Wikipedia is keyless
+        # and serves as a stable free fallback when DuckDuckGo fails.
+        base = [
+            "exa_mcp",
+            "exa",
+            "tavily",
+            "mistral_websearch",
+            "brave",
+            "serper",
+            "mojeek",
+            "wikipedia",
+            "duckduckgo",
+        ]
 
     skip_providers = skip_providers or set()
 

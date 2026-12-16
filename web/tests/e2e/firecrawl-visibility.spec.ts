@@ -14,6 +14,6 @@ test.describe("Firecrawl Visibility", () => {
     // 2. Check Settings
     await page.goto("/settings");
     await expect(page.getByText("Firecrawl")).toBeVisible();
-    await expect(page.locator('input[type="password"]')).toHaveCount(5); // Serper, Tavily, Exa, Firecrawl, Mistral
+    await expect(page.locator('input[type="password"]')).toHaveCount(7); // Exa, Tavily, Brave, Serper, Mojeek, Firecrawl, Mistral
   });
 });

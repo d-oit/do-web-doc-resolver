@@ -10,6 +10,7 @@ from scripts.providers import (
     _rate_limits,
     _set_rate_limit,
     is_rate_limited,
+    resolve_with_brave,
     resolve_with_docling,
     resolve_with_duckduckgo,
     resolve_with_exa,
@@ -18,6 +19,7 @@ from scripts.providers import (
     resolve_with_jina,
     resolve_with_mistral_browser,
     resolve_with_mistral_websearch,
+    resolve_with_mojeek,
     resolve_with_ocr,
     resolve_with_scrim,
     resolve_with_scrim_async,
@@ -26,6 +28,7 @@ from scripts.providers import (
     resolve_with_tavily,
     resolve_with_visual_clip,
     resolve_with_visual_clip_async,
+    resolve_with_wikipedia,
     set_rate_limit,
 )
 from scripts.utils import get_session
@@ -37,6 +40,9 @@ __all__ = [
     "resolve_with_tavily",
     "resolve_with_serper",
     "resolve_with_duckduckgo",
+    "resolve_with_brave",
+    "resolve_with_mojeek",
+    "resolve_with_wikipedia",
     "resolve_with_firecrawl",
     "resolve_with_mistral_browser",
     "resolve_with_mistral_websearch",
