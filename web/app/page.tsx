@@ -11,6 +11,8 @@ import Sidebar from "@/app/components/Sidebar";
 import MainContent from "@/app/components/MainContent";
 import { KeyboardShortcutsModal } from "@/app/components/KeyboardShortcutsModal";
 import { isUrl } from "@/lib/is-url";
+import { requestResolve } from "@/lib/resolve-client";
+import type { ProviderProgress } from "@/lib/stream-events";
 
 export default function Home() {
   const [query, setQuery] = useState("");
@@ -20,7 +22,7 @@ export default function Home() {
   const [apiKeys, setApiKeys] = useState<ApiKeys>(() => (typeof window !== "undefined" ? loadApiKeys() : {}));
   const [serverKeyStatus, setServerKeyStatus] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState(false);
-  const [providerStatus, setProviderStatus] = useState<string | null>(null);
+  const [providerProgress, setProviderProgress] = useState<ProviderProgress[]>([]);
   const [resolveTime, setResolveTime] = useState<number | null>(null);
   const [sourceProvider, setSourceProvider] = useState<string | null>(null);
   const [qualityScore, setQualityScore] = useState<number | null>(null);
@@ -210,15 +212,13 @@ export default function Home() {
     setError("");
     setParsedResults([]);
     setResult("");
-    setProviderStatus("Fetching...");
+    setProviderProgress([]);
     const startTime = performance.now();
 
     try {
       const effectiveProfile = (override?.profile ?? profile) === "custom" ? "balanced" : (override?.profile ?? profile);
-      const res = await fetch("/api/resolve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const resolved = await requestResolve(
+        {
           query: activeQuery.trim(),
           ...apiKeys,
           providers: override?.providers ?? requestProviders,
@@ -226,26 +226,27 @@ export default function Home() {
           deepResearch: override?.deepResearch ?? deepResearch,
           maxChars: override?.maxChars ?? maxChars,
           skipCache: override?.skipCache ?? skipCache,
-        }),
-      });
+        },
+        {
+          onProgress: (progress) => {
+            setProviderProgress(progress);
+          },
+          onContent: (markdown, source) => {
+            setResult(markdown);
+            setParsedResults(parseProviderResults(markdown));
+            setSourceProvider(source);
+          },
+        }
+      );
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        const provider = data.provider || "Unknown";
-        setError(`${provider}: ${data.error || res.status}`);
-        setProviderStatus(null);
-        return;
-      }
-
-      const markdown = data.markdown || data.result || "";
+      const markdown = resolved.markdown;
       const parsed = parseProviderResults(markdown);
       const normalizedUrlHashes = extractNormalizedUrls(parsed);
 
       setResult(markdown);
       setParsedResults(parsed);
-      setSourceProvider(data.provider);
-      setQualityScore(data.quality?.score ?? null);
+      setSourceProvider(resolved.provider);
+      setQualityScore(resolved.quality?.score ?? null);
       const endTime = performance.now();
       const timeTaken = Math.round(endTime - startTime);
       setResolveTime(timeTaken);
@@ -258,7 +259,7 @@ export default function Home() {
       saveToHistory({
         query: activeQuery.trim(),
         result: markdown,
-        provider: data.provider,
+        provider: resolved.provider,
         charCount: markdown.length,
         resolveTime: timeTaken,
         url: activeQuery.trim().startsWith("http") ? activeQuery.trim() : null,
@@ -270,11 +271,8 @@ export default function Home() {
         providers: historyProviders,
         normalizedUrlHashes,
       });
-
-      setProviderStatus(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "An error occurred");
-      setProviderStatus(null);
     } finally {
       setLoading(false);
     }
@@ -308,7 +306,7 @@ export default function Home() {
     // error while the stale output stayed on screen. Re-running is explicit:
     // the user presses Resolve (or Enter) after inspecting the entry.
     setQuery(entry.query);
-    setProviderStatus(null);
+    setProviderProgress([]);
     setQualityScore(null);
 
     inputRef.current?.focus();
@@ -406,8 +404,8 @@ export default function Home() {
         result={result}
         setResult={setResult}
         setError={setError}
-        providerStatus={providerStatus}
-        setProviderStatus={setProviderStatus}
+        providerProgress={providerProgress}
+        setProviderProgress={setProviderProgress}
         sourceProvider={sourceProvider}
         setSourceProvider={setSourceProvider}
         resolveTime={resolveTime}

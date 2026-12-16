@@ -1,6 +1,8 @@
 "use client";
 
 import { RefObject, FormEvent, ChangeEvent, KeyboardEvent } from "react";
+import { PROVIDERS } from "@/app/constants";
+import type { ProviderProgress } from "@/lib/stream-events";
 
 interface SearchSectionProps {
   query: string;
@@ -11,8 +13,14 @@ interface SearchSectionProps {
   error: string;
   hasResult: boolean;
   onClear(): void;
-  providerStatus: string | null;
+  providerProgress: ProviderProgress[];
   isUrl: boolean;
+}
+
+function providerLabel(provider: string): string {
+  if (provider === "exa_mcp_mistral") return "Exa MCP + Mistral";
+  const normalized = provider === "mistral_websearch" ? "mistral" : provider;
+  return PROVIDERS.find((item) => item.id === normalized)?.label ?? provider;
 }
 
 const SearchActions = ({
@@ -54,8 +62,47 @@ const SearchActions = ({
   );
 };
 
-const SearchStatus = ({ isUrl, query, providerStatus }: { isUrl: boolean; query: string; providerStatus: string | null }) => {
-  if (!query.trim() && !providerStatus) return null;
+const ProviderProgressList = ({ progress }: { progress: ProviderProgress[] }) => {
+  if (progress.length === 0) return null;
+
+  return (
+    <ul
+      aria-label="Provider progress"
+      aria-live="polite"
+      className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px]"
+    >
+      {progress.map((item) => (
+        <li
+          key={item.provider}
+          data-testid={`provider-progress-${item.provider}`}
+          data-status={item.status}
+          className={
+            item.status === "running"
+              ? "text-accent animate-pulse"
+              : item.status === "done"
+                ? "text-accent"
+                : "text-text-muted"
+          }
+        >
+          {item.status === "running"
+            ? `Trying ${providerLabel(item.provider)}…`
+            : `${providerLabel(item.provider)} ${((item.latencyMs ?? 0) / 1000).toFixed(1)}s ${item.status === "done" ? "✓" : "✗"}`}
+        </li>
+      ))}
+    </ul>
+  );
+};
+
+const SearchStatus = ({
+  isUrl,
+  query,
+  providerProgress,
+}: {
+  isUrl: boolean;
+  query: string;
+  providerProgress: ProviderProgress[];
+}) => {
+  if (!query.trim() && providerProgress.length === 0) return null;
 
   return (
     <>
@@ -64,11 +111,7 @@ const SearchStatus = ({ isUrl, query, providerStatus }: { isUrl: boolean; query:
           {isUrl ? "Resolving as URL" : "Searching"}
         </div>
       )}
-      {providerStatus && (
-        <div role="status" aria-live="polite" className="text-[11px] text-accent mt-2 animate-pulse">
-          {providerStatus}
-        </div>
-      )}
+      <ProviderProgressList progress={providerProgress} />
     </>
   );
 };
@@ -82,7 +125,7 @@ export function SearchSection({
   error,
   hasResult,
   onClear,
-  providerStatus,
+  providerProgress,
   isUrl,
 }: SearchSectionProps) {
   const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -143,7 +186,7 @@ export function SearchSection({
           onClear={onClear}
         />
       </div>
-      <SearchStatus isUrl={isUrl} query={query} providerStatus={providerStatus} />
+      <SearchStatus isUrl={isUrl} query={query} providerProgress={providerProgress} />
     </section>
   );
 }

@@ -12,6 +12,12 @@ function nowMs(): number {
 const NO_QUERY_RESULTS = "No search results found for query. Try adding API keys for better results.";
 const NO_URL_CONTENT = "Failed to extract content from URL";
 
+export interface CascadeObserver {
+  onProviderStart?(provider: string, paid: boolean): void;
+  onProviderResult?(provider: string, ok: boolean, latencyMs: number, paid: boolean): void;
+  onContent?(provider: string, content: string): void;
+}
+
 function queryProviderFn(provider: string): ProviderFn | null {
   const {
     exa_mcp,
@@ -142,7 +148,8 @@ export async function runProvidersSequential(
   providerNames: string[],
   maxChars: number,
   budget: ResolutionBudget,
-  log: Logger
+  log: Logger,
+  observer?: CascadeObserver
 ): Promise<{ content: string; provider: string }> {
   const mergedKeys = withEnvKeys(keys);
   const seen = new Set<string>();
@@ -151,27 +158,35 @@ export async function runProvidersSequential(
     seen.add(name);
     if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
     if (circuitBreakers.isOpen(name)) continue;
-    if (!budget.reserve(isPaidProvider(name))) {
+    const paid = isPaidProvider(name);
+    if (!budget.reserve(paid)) {
       if (budgetStopped(budget)) break;
       continue;
     }
 
     const signal = budget.getSignal();
     const start = nowMs();
+    observer?.onProviderStart?.(name, paid);
     try {
       const result = await withDeadline(
         runQueryProvider(name, query, keys, log, maxChars, signal),
         signal
       );
-      budget.complete(nowMs() - start);
+      const latency = nowMs() - start;
+      budget.complete(latency);
       if (result) {
         circuitBreakers.recordSuccess(name);
+        observer?.onProviderResult?.(name, true, latency, paid);
+        observer?.onContent?.(name, result);
         return { content: result, provider: name };
       }
       circuitBreakers.recordFailure(name);
+      observer?.onProviderResult?.(name, false, latency, paid);
     } catch {
-      budget.complete(nowMs() - start);
+      const latency = nowMs() - start;
+      budget.complete(latency);
       circuitBreakers.recordFailure(name);
+      observer?.onProviderResult?.(name, false, latency, paid);
     }
   }
   throw new Error(NO_QUERY_RESULTS);
@@ -184,7 +199,8 @@ export async function runProvidersParallel(
   providerNames: string[],
   maxChars: number,
   budget: ResolutionBudget,
-  log: Logger
+  log: Logger,
+  observer?: CascadeObserver
 ): Promise<{ content: string; provider: string }> {
   const mergedKeys = withEnvKeys(keys);
   const seen = new Set<string>();
@@ -208,22 +224,30 @@ export async function runProvidersParallel(
   const signal = budget.getSignal();
   const results = await Promise.all(
     reserved.map(async (name) => {
+      const paid = isPaidProvider(name);
       const start = nowMs();
+      observer?.onProviderStart?.(name, paid);
       try {
         const result = await withDeadline(
           runQueryProvider(name, query, keys, log, maxChars, signal),
           signal
         );
-        budget.complete(nowMs() - start);
+        const latency = nowMs() - start;
+        budget.complete(latency);
         if (result) {
           circuitBreakers.recordSuccess(name);
+          observer?.onProviderResult?.(name, true, latency, paid);
+          observer?.onContent?.(name, result);
           return { content: result, provider: name };
         }
         circuitBreakers.recordFailure(name);
+        observer?.onProviderResult?.(name, false, latency, paid);
         return null;
       } catch {
-        budget.complete(nowMs() - start);
+        const latency = nowMs() - start;
+        budget.complete(latency);
         circuitBreakers.recordFailure(name);
+        observer?.onProviderResult?.(name, false, latency, paid);
         return null;
       }
     })
@@ -245,7 +269,8 @@ export async function resolveUrl(
   maxChars: number,
   budget: ResolutionBudget,
   log: Logger,
-  providerOrder: string[]
+  providerOrder: string[],
+  observer?: CascadeObserver
 ): Promise<string> {
   const mergedKeys = withEnvKeys(keys);
   const seen = new Set<string>();
@@ -254,27 +279,35 @@ export async function resolveUrl(
     seen.add(name);
     if (!hasProviderKey(name, mergedKeys as Record<string, string | undefined>)) continue;
     if (circuitBreakers.isOpen(name)) continue;
-    if (!budget.reserve(isPaidProvider(name))) {
+    const paid = isPaidProvider(name);
+    if (!budget.reserve(paid)) {
       if (budgetStopped(budget)) break;
       continue;
     }
 
     const signal = budget.getSignal();
     const start = nowMs();
+    observer?.onProviderStart?.(name, paid);
     try {
       const result = await withDeadline(
         runUrlProvider(name, url, keys, log, maxChars, signal),
         signal
       );
-      budget.complete(nowMs() - start);
+      const latency = nowMs() - start;
+      budget.complete(latency);
       if (result) {
         circuitBreakers.recordSuccess(name);
+        observer?.onProviderResult?.(name, true, latency, paid);
+        observer?.onContent?.(name, result);
         return result;
       }
       circuitBreakers.recordFailure(name);
+      observer?.onProviderResult?.(name, false, latency, paid);
     } catch {
-      budget.complete(nowMs() - start);
+      const latency = nowMs() - start;
+      budget.complete(latency);
       circuitBreakers.recordFailure(name);
+      observer?.onProviderResult?.(name, false, latency, paid);
     }
   }
 
@@ -287,9 +320,18 @@ export async function resolveQuery(
   maxChars: number,
   budget: ResolutionBudget,
   log: Logger,
-  providerOrder: string[]
+  providerOrder: string[],
+  observer?: CascadeObserver
 ): Promise<string> {
-  const result = await runProvidersSequential(query, keys, providerOrder, maxChars, budget, log);
+  const result = await runProvidersSequential(
+    query,
+    keys,
+    providerOrder,
+    maxChars,
+    budget,
+    log,
+    observer
+  );
   return result.content;
 }
 

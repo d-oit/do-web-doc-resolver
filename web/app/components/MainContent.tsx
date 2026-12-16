@@ -5,6 +5,7 @@ import { SearchSection } from "@/app/components/SearchSection";
 import { MetadataBar } from "@/app/components/MetadataBar";
 import ResultCard from "@/app/components/ResultCard";
 import type { ProviderResult } from "@/lib/results";
+import type { ProviderProgress } from "@/lib/stream-events";
 
 interface MainContentProps {
   mobileMenuOpen: boolean;
@@ -18,8 +19,8 @@ interface MainContentProps {
   result: string;
   setResult(result: string): void;
   setError(error: string): void;
-  providerStatus: string | null;
-  setProviderStatus(status: string | null): void;
+  providerProgress: ProviderProgress[];
+  setProviderProgress(progress: ProviderProgress[]): void;
   sourceProvider: string | null;
   setSourceProvider(provider: string | null): void;
   resolveTime: number | null;
@@ -52,8 +53,8 @@ export function MainContent(props: MainContentProps) {
     result,
     setResult,
     setError,
-    providerStatus,
-    setProviderStatus,
+    providerProgress,
+    setProviderProgress,
     sourceProvider,
     setSourceProvider,
     resolveTime,
@@ -77,7 +78,7 @@ export function MainContent(props: MainContentProps) {
     setQuery("");
     setResult("");
     setError("");
-    setProviderStatus(null);
+    setProviderProgress([]);
     setResolveTime(null);
     setSourceProvider(null);
     setQualityScore(null);
@@ -99,7 +100,7 @@ export function MainContent(props: MainContentProps) {
         error={error}
         hasResult={Boolean(result)}
         onClear={handleClear}
-        providerStatus={providerStatus}
+        providerProgress={providerProgress}
         isUrl={isUrl}
       />
 

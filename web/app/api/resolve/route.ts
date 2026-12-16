@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ResolutionBudget, planProviderOrder, detectJsHeavy } from "@/lib/routing";
-import { scoreContent, QualityScore } from "@/lib/quality";
+import { scoreContent, type QualityScore } from "@/lib/quality";
 
 import * as cache from "@/lib/cache";
 import { save as saveRecord } from "@/lib/records";
 import { Logger } from "@/lib/log";
-import { isUrl, ProviderKeys } from "@/lib/resolvers/index";
+import { isUrl, type ProviderKeys } from "@/lib/resolvers/index";
 import {
   withEnvKeys,
   normalizeQueryProviders,
@@ -13,16 +13,19 @@ import {
   resolveQuery,
   runProvidersParallel,
   runProvidersSequential,
+  type CascadeObserver,
 } from "@/lib/provider-runner";
 import { validateResolveRequest, validateUrlForFetchAsync } from "@/lib/validation";
 import { enforceRateLimit, getClientIdentifier } from "@/lib/rate-limit";
 import { BodyTooLargeError, readJsonWithLimit } from "@/lib/body-limit";
-import { applySessionCookie, resolveSession } from "@/lib/session";
+import { applySessionCookie, resolveSession, type SessionResolution } from "@/lib/session";
+import type { ResolveStreamEvent } from "@/lib/stream-events";
 
 // Allow up to 60 seconds for resolver operations
 export const maxDuration = 60;
 
 const DEFAULT_MAX_CHARS = parseInt(process.env.WEB_RESOLVER_MAX_CHARS || "8000");
+const NDJSON_CONTENT_TYPE = "application/x-ndjson; charset=utf-8";
 
 interface CachedResolution {
   markdown: string;
@@ -73,6 +76,39 @@ function hasCallerSuppliedKeys(keys: ProviderKeys): boolean {
 
 function retryAfterSeconds(resetAt: number): string {
   return String(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)));
+}
+
+function acceptsNdjson(request: NextRequest): boolean {
+  return (request.headers.get("accept") || "").includes("application/x-ndjson");
+}
+
+function ndjsonResponse(stream: ReadableStream<Uint8Array>, session: SessionResolution): NextResponse {
+  const response = new NextResponse(stream, {
+    headers: {
+      "Content-Type": NDJSON_CONTENT_TYPE,
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
+  return applySessionCookie(response, session);
+}
+
+function singleEventStream(event: ResolveStreamEvent): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      controller.close();
+    },
+  });
+}
+
+interface ResolvePayload {
+  markdown: string;
+  provider: string;
+  quality: QualityScore;
+  budget: ReturnType<ResolutionBudget["getState"]>;
+  cache_hit: boolean;
 }
 
 export async function POST(request: NextRequest) {
@@ -139,6 +175,7 @@ export async function POST(request: NextRequest) {
     const skipCache = data.skipCache || false;
     const deepResearch = data.deepResearch || false;
     const providers = data.providers || [];
+    const streamRequested = data.stream === true || acceptsNdjson(request);
 
     const urlMode = isUrl(rawInput);
     const source = urlMode ? "url" : "query";
@@ -193,76 +230,145 @@ export async function POST(request: NextRequest) {
       const cached = await cache.get(descriptor);
       if (isCachedResolution(cached)) {
         const markdown = cached.markdown.slice(0, maxChars);
-        return applySessionCookie(
-          NextResponse.json({
-            markdown,
-            provider: cached.provider,
-            quality: cached.quality,
-            budget: budget.getState(),
-            cache_hit: true,
-          }),
-          session
-        );
+        const payload: ResolvePayload = {
+          markdown,
+          provider: cached.provider,
+          quality: cached.quality,
+          budget: budget.getState(),
+          cache_hit: true,
+        };
+        if (streamRequested) {
+          return ndjsonResponse(singleEventStream({ event: "final", ...payload }), session);
+        }
+        return applySessionCookie(NextResponse.json(payload), session);
       }
     }
 
-    let markdown: string;
-    let provider: string;
+    const finalize = async (markdown: string, provider: string): Promise<ResolvePayload> => {
+      // Enforce the requested output limit for every mode, including parallel
+      // fan-out where each provider already truncated but the combined result
+      // can exceed the limit.
+      const finalMarkdown = markdown.slice(0, maxChars);
 
-    try {
-      if (urlMode) {
-        markdown = await resolveUrl(rawInput, effectiveKeys, maxChars, budget, log, providerOrder);
-        provider = "cascade";
-      } else if (normalizedProviders.length === 0) {
-        markdown = await resolveQuery(rawInput, effectiveKeys, maxChars, budget, log, providerOrder);
-        provider = "cascade";
-      } else if (deepResearch) {
-        const res = await runProvidersParallel(rawInput, effectiveKeys, providerOrder, maxChars, budget, log);
-        markdown = res.content;
-        provider = res.provider;
-      } else {
-        const res = await runProvidersSequential(rawInput, effectiveKeys, providerOrder, maxChars, budget, log);
-        markdown = res.content;
-        provider = res.provider;
+      // Match the Python cascade: score against the query for query mode;
+      // a plain URL resolve has no relevance context to score against.
+      const quality: QualityScore = scoreContent(finalMarkdown, undefined, urlMode ? undefined : rawInput);
+
+      // Store provenance only. Budget counters describe this execution, not the
+      // cached result, so they must not be replayed on a later hit.
+      if (cacheWriteEnabled) {
+        await cache.set(descriptor, { markdown: finalMarkdown, provider, quality });
       }
-    } finally {
-      budget.dispose();
-    }
 
-    // Enforce the requested output limit for every mode, including parallel
-    // fan-out where each provider already truncated but the combined result
-    // can exceed the limit.
-    const finalMarkdown = markdown.slice(0, maxChars);
+      // Auto-save as a record in the caller's session partition
+      saveRecord(session.sessionId, {
+        query: rawInput,
+        url: urlMode ? rawInput : null,
+        content: finalMarkdown,
+        source: provider,
+        score: quality.score,
+      });
 
-    // Match the Python cascade: score against the query for query mode;
-    // a plain URL resolve has no relevance context to score against.
-    const quality: QualityScore = scoreContent(finalMarkdown, undefined, urlMode ? undefined : rawInput);
-    const budgetState = budget.getState();
-
-    const response = {
-      markdown: finalMarkdown,
-      provider,
-      quality,
-      budget: budgetState,
-      cache_hit: false,
+      return {
+        markdown: finalMarkdown,
+        provider,
+        quality,
+        budget: budget.getState(),
+        cache_hit: false,
+      };
     };
 
-    // Store provenance only. Budget counters describe this execution, not the
-    // cached result, so they must not be replayed on a later hit.
-    if (cacheWriteEnabled) {
-      await cache.set(descriptor, { markdown: finalMarkdown, provider, quality });
+    const executeCascade = async (
+      observer?: CascadeObserver
+    ): Promise<{ content: string; provider: string }> => {
+      try {
+        if (urlMode) {
+          const content = await resolveUrl(
+            rawInput,
+            effectiveKeys,
+            maxChars,
+            budget,
+            log,
+            providerOrder,
+            observer
+          );
+          return { content, provider: "cascade" };
+        }
+        if (normalizedProviders.length === 0) {
+          const content = await resolveQuery(
+            rawInput,
+            effectiveKeys,
+            maxChars,
+            budget,
+            log,
+            providerOrder,
+            observer
+          );
+          return { content, provider: "cascade" };
+        }
+        if (deepResearch) {
+          const result = await runProvidersParallel(
+            rawInput,
+            effectiveKeys,
+            providerOrder,
+            maxChars,
+            budget,
+            log,
+            observer
+          );
+          return result;
+        }
+        const result = await runProvidersSequential(
+          rawInput,
+          effectiveKeys,
+          providerOrder,
+          maxChars,
+          budget,
+          log,
+          observer
+        );
+        return result;
+      } finally {
+        budget.dispose();
+      }
+    };
+
+    if (streamRequested) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const emit = (event: ResolveStreamEvent) => {
+            try {
+              controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+            } catch {
+              // Client disconnected; the stream is already closed.
+            }
+          };
+          const observer: CascadeObserver = {
+            onProviderStart: (provider, paid) => emit({ event: "provider_start", provider, paid }),
+            onProviderResult: (provider, ok, latencyMs, paid) =>
+              emit({ event: "provider_result", provider, ok, latencyMs, paid }),
+            onContent: (provider, content) => emit({ event: "content", provider, markdown: content }),
+          };
+          try {
+            const { content, provider } = await executeCascade(observer);
+            const payload = await finalize(content, provider);
+            emit({ event: "final", ...payload });
+          } catch (err) {
+            const message = err instanceof Error ? err.message : "Internal error";
+            log.error("resolve failed", undefined, { error: message });
+            emit({ event: "error", error: message });
+          } finally {
+            controller.close();
+          }
+        },
+      });
+      return ndjsonResponse(stream, session);
     }
 
-    // Auto-save as a record in the caller's session partition
-    saveRecord(session.sessionId, {
-      query: rawInput,
-      url: urlMode ? rawInput : null,
-      content: finalMarkdown,
-      source: provider,
-      score: quality.score,
-    });
-
-    return applySessionCookie(NextResponse.json(response), session);
+    const { content, provider } = await executeCascade();
+    const payload = await finalize(content, provider);
+    return applySessionCookie(NextResponse.json(payload), session);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Internal error";
     log.error("resolve failed", undefined, { error: message });
