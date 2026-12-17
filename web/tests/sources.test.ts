@@ -58,6 +58,27 @@ describe("source link helpers", () => {
     expect(extractSourcesFromMarkdown("No links in this content.", "serper")).toEqual([]);
   });
 
+  it("preserves parentheses in markdown and bare source URLs", () => {
+    const markdown = [
+      "## Wikipedia result",
+      "[Rust (programming language)](https://en.wikipedia.org/wiki/Rust_(programming_language))",
+      "Bare: https://en.wikipedia.org/wiki/C_(programming_language).",
+    ].join("\n");
+
+    expect(extractSourcesFromMarkdown(markdown, "serper")).toEqual([
+      {
+        title: "Rust (programming language)",
+        url: "https://en.wikipedia.org/wiki/Rust_(programming_language)",
+        provider: "serper",
+      },
+      {
+        title: "Wikipedia result",
+        url: "https://en.wikipedia.org/wiki/C_(programming_language)",
+        provider: "serper",
+      },
+    ]);
+  });
+
   it("prefers structured metadata and falls back to markdown for old records", () => {
     const markdown = "## Old title\n\n[Old](https://old.example/page)";
     expect(

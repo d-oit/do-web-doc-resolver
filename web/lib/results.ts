@@ -248,6 +248,74 @@ export const sanitizeSourceLinks = (value: unknown, fallbackProvider?: string): 
   return links;
 };
 
+interface MarkdownLinkMatch {
+  label: string;
+  url: string;
+  start: number;
+  end: number;
+}
+
+const findMarkdownLinks = (line: string): MarkdownLinkMatch[] => {
+  const matches: MarkdownLinkMatch[] = [];
+  let searchFrom = 0;
+  while (searchFrom < line.length) {
+    const open = line.indexOf("[", searchFrom);
+    if (open === -1) break;
+    const labelEnd = line.indexOf("]", open + 1);
+    if (labelEnd === -1) break;
+    if (line.charAt(labelEnd + 1) !== "(") {
+      searchFrom = open + 1;
+      continue;
+    }
+    let cursor = labelEnd + 2;
+    let depth = 1;
+    while (cursor < line.length && depth > 0) {
+      const char = line.charAt(cursor);
+      if (/\s/.test(char)) break;
+      if (char === "(") depth += 1;
+      else if (char === ")") depth -= 1;
+      cursor += 1;
+    }
+    if (depth !== 0) {
+      searchFrom = open + 1;
+      continue;
+    }
+    const url = line.slice(labelEnd + 2, cursor - 1);
+    if (url) {
+      matches.push({
+        label: line.slice(open + 1, labelEnd),
+        url,
+        start: open,
+        end: cursor,
+      });
+    }
+    searchFrom = cursor;
+  }
+  return matches;
+};
+
+const stripMatchedLinks = (line: string, matches: MarkdownLinkMatch[]): string => {
+  if (matches.length === 0) return line;
+  let result = "";
+  let cursor = 0;
+  for (const match of matches) {
+    result += `${line.slice(cursor, match.start)} `;
+    cursor = match.end;
+  }
+  return result + line.slice(cursor);
+};
+
+const trimBareUrl = (raw: string): string => {
+  let url = raw.replace(/[.,;:!?]+$/u, "");
+  while (url.endsWith(")")) {
+    const opens = (url.match(/\(/g) || []).length;
+    const closes = (url.match(/\)/g) || []).length;
+    if (opens >= closes) break;
+    url = url.slice(0, -1).replace(/[.,;:!?]+$/u, "");
+  }
+  return url;
+};
+
 const extractMarkdownLinks = (
   line: string,
   currentProvider: string,
@@ -264,16 +332,16 @@ const extractMarkdownLinks = (
     });
   };
 
-  const markdownLink = /\[([^\]]*)\]\(([^)\s]+)\)/g;
-  for (const match of line.matchAll(markdownLink)) {
-    const label = match[1]?.trim();
+  const matches = findMarkdownLinks(line);
+  for (const match of matches) {
+    const label = match.label.trim();
     const title = label && !isSafeExternalUrl(label) ? label : currentTitle;
-    add(title, match[2] || "");
+    add(title, match.url);
   }
 
-  const withoutLinks = line.replace(/\[[^\]]*\]\([^)]*\)/g, " ");
-  for (const match of withoutLinks.matchAll(/https?:\/\/[^\s<>"'`)]+/gi)) {
-    add(currentTitle, match[0]);
+  const withoutLinks = stripMatchedLinks(line, matches);
+  for (const match of withoutLinks.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
+    add(currentTitle, trimBareUrl(match[0]));
   }
   return links;
 };
