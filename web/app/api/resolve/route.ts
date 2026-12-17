@@ -23,6 +23,7 @@ import { enforceRateLimit, getClientIdentifier } from "@/lib/rate-limit";
 import { BodyTooLargeError, readJsonWithLimit } from "@/lib/body-limit";
 import { applySessionCookie, resolveSession, type SessionResolution } from "@/lib/session";
 import type { ResolveStreamEvent } from "@/lib/stream-events";
+import { resolveSources, type SourceLink } from "@/lib/results";
 
 // Allow up to 60 seconds for resolver operations
 export const maxDuration = 60;
@@ -34,6 +35,7 @@ interface CachedResolution {
   markdown: string;
   provider: string;
   quality: QualityScore;
+  sources?: SourceLink[];
 }
 
 function isCachedResolution(value: unknown): value is CachedResolution {
@@ -110,6 +112,7 @@ interface ResolvePayload {
   markdown: string;
   provider: string;
   quality: QualityScore;
+  sources: SourceLink[];
   budget: ReturnType<ResolutionBudget["getState"]>;
   cache_hit: boolean;
   fallback: boolean;
@@ -238,6 +241,7 @@ export async function POST(request: NextRequest) {
           markdown,
           provider: cached.provider,
           quality: cached.quality,
+          sources: resolveSources(cached.sources, markdown, cached.provider),
           budget: budget.getState(),
           cache_hit: true,
           fallback: false,
@@ -257,12 +261,13 @@ export async function POST(request: NextRequest) {
       const finalMarkdown = truncateChars(candidate.content, maxChars);
       const quality = candidate.quality;
       const provider = candidate.provider;
+      const sources = resolveSources(candidate.sources, finalMarkdown, provider);
 
       // Store provenance only. Budget counters describe this execution, not the
       // cached result, so they must not be replayed on a later hit. A marked
       // low-quality fallback is never written as an ordinary cache entry.
       if (cacheWriteEnabled && !candidate.fallback) {
-        await cache.set(descriptor, { markdown: finalMarkdown, provider, quality });
+        await cache.set(descriptor, { markdown: finalMarkdown, provider, quality, sources });
       }
 
       // Auto-save as a record in the caller's session partition
@@ -272,12 +277,14 @@ export async function POST(request: NextRequest) {
         content: finalMarkdown,
         source: provider,
         score: quality.score,
+        sources,
       });
 
       return {
         markdown: finalMarkdown,
         provider,
         quality,
+        sources,
         budget: budget.getState(),
         cache_hit: false,
         fallback: candidate.fallback,
@@ -296,7 +303,7 @@ export async function POST(request: NextRequest) {
             providerOrder,
             observer
           );
-          return { ...candidate, provider: "cascade" };
+          return candidate;
         }
         if (normalizedProviders.length === 0) {
           const candidate = await resolveQuery(
@@ -308,7 +315,7 @@ export async function POST(request: NextRequest) {
             providerOrder,
             observer
           );
-          return { ...candidate, provider: "cascade" };
+          return candidate;
         }
         if (deepResearch) {
           const candidate = await runProvidersParallel(

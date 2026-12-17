@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { BodyTooLargeError, readJsonWithLimit } from "@/lib/body-limit";
 import { applySessionCookie, resolveSession } from "@/lib/session";
+import { sanitizeSourceLinks, type SourceLink } from "@/lib/results";
 
 // In-memory store for local development (will be replaced with Vercel KV in production)
 // Partitioned by the verified session id from lib/session: the map key is
@@ -23,6 +24,7 @@ interface HistoryEntry {
   };
   providers?: string[];
   normalizedUrlHashes?: string[];
+  sources?: SourceLink[];
 }
 
 const MAX_HISTORY = 100;
@@ -97,6 +99,7 @@ export async function POST(request: NextRequest) {
     const bodyRecord = body as Record<string, unknown>;
     const id = crypto.randomUUID();
     const normalizedUrlHashes = normalizeHashes(bodyRecord.normalizedUrlHashes);
+    const sources = sanitizeSourceLinks(bodyRecord.sources);
     const flagsObj = (bodyRecord.flags && typeof bodyRecord.flags === "object")
       ? bodyRecord.flags as Record<string, unknown>
       : null;
@@ -120,6 +123,7 @@ export async function POST(request: NextRequest) {
       ...(flags ? { flags } : {}),
       ...(Array.isArray(bodyRecord.providers) ? { providers: bodyRecord.providers.filter((p): p is string => typeof p === "string") } : {}),
       normalizedUrlHashes,
+      ...(sources.length > 0 ? { sources } : {}),
     };
 
     // Get or create the caller's history list

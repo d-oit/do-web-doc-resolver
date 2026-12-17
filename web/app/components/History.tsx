@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import type { SourceLink } from "@/lib/results";
 
 export interface HistoryEntry {
   id: string;
@@ -18,6 +19,7 @@ export interface HistoryEntry {
   };
   providers?: string[];
   normalizedUrlHashes?: string[];
+  sources?: SourceLink[];
 }
 
 interface HistoryProps {

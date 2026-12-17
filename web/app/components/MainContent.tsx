@@ -4,7 +4,8 @@ import { MainHeader } from "@/app/components/MainHeader";
 import { SearchSection } from "@/app/components/SearchSection";
 import { MetadataBar } from "@/app/components/MetadataBar";
 import ResultCard from "@/app/components/ResultCard";
-import type { ProviderResult } from "@/lib/results";
+import type { ProviderResult, SourceLink } from "@/lib/results";
+import { SourceLinks } from "@/app/components/SourceLinks";
 import type { ProviderProgress } from "@/lib/stream-events";
 
 interface MainContentProps {
@@ -29,13 +30,17 @@ interface MainContentProps {
   setQualityScore(score: number | null): void;
   parsedResults: ProviderResult[];
   setParsedResults(results: ProviderResult[]): void;
+  sources: SourceLink[];
+  setSources: (sources: SourceLink[]) => void;
   viewRaw: boolean;
   setViewRaw(view: boolean): void;
   helpfulIds: Set<string>;
   toggleHelpful(id: string): void;
   handleCopyResult(): void;
+  handleCopyWithSources: () => void;
   handleCardCopy(value: string): void;
   copied: boolean;
+  copiedWithSources: boolean;
   isUrl: boolean;
   onShowShortcuts: () => void;
 }
@@ -63,13 +68,17 @@ export function MainContent(props: MainContentProps) {
     setQualityScore,
     parsedResults,
     setParsedResults,
+    sources,
+    setSources,
     viewRaw,
     setViewRaw,
     helpfulIds,
     toggleHelpful,
     handleCopyResult,
+    handleCopyWithSources,
     handleCardCopy,
     copied,
+    copiedWithSources,
     isUrl,
     onShowShortcuts,
   } = props;
@@ -83,6 +92,7 @@ export function MainContent(props: MainContentProps) {
     setSourceProvider(null);
     setQualityScore(null);
     setParsedResults([]);
+    setSources([]);
     setViewRaw(false);
     inputRef.current?.focus();
   }
@@ -121,8 +131,12 @@ export function MainContent(props: MainContentProps) {
               viewRaw={viewRaw}
               setViewRaw={setViewRaw}
               handleCopyResult={handleCopyResult}
+              handleCopyWithSources={handleCopyWithSources}
               copied={copied}
+              copiedWithSources={copiedWithSources}
+              hasSources={sources.length > 0}
             />
+            <SourceLinks sources={sources} />
             {viewRaw || parsedResults.length === 0 ? (
               <textarea
                 readOnly

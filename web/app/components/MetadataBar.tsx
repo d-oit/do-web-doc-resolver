@@ -8,7 +8,10 @@ interface MetadataBarProps {
   viewRaw: boolean;
   setViewRaw(view: boolean): void;
   handleCopyResult(): void;
+  handleCopyWithSources: () => void;
   copied: boolean;
+  copiedWithSources: boolean;
+  hasSources: boolean;
 }
 
 export function MetadataBar({
@@ -19,7 +22,10 @@ export function MetadataBar({
   viewRaw,
   setViewRaw,
   handleCopyResult,
+  handleCopyWithSources,
   copied,
+  copiedWithSources,
+  hasSources,
 }: MetadataBarProps) {
   const handleCardsClick = () => {
     setViewRaw(false);
@@ -74,6 +80,17 @@ export function MetadataBar({
           className="hover:text-foreground transition-colors min-h-[36px] px-2 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
         >
           {copied ? "Copied" : "Copy"}
+        </button>
+        <button
+          onClick={handleCopyWithSources}
+          disabled={!hasSources}
+          aria-label={copiedWithSources ? "Copied Markdown with sources" : "Copy Markdown with sources"}
+          title={hasSources ? "Copy Markdown with the source list" : "No source links available"}
+          aria-live="polite"
+          data-testid="copy-with-sources"
+          className="border border-border-muted px-2 min-h-[36px] hover:text-foreground transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        >
+          {copiedWithSources ? "Copied sources" : "Copy Markdown with sources"}
         </button>
       </div>
     </div>

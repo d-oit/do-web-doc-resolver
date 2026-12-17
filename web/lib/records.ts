@@ -1,3 +1,5 @@
+import type { SourceLink } from "./results";
+
 export interface StoredRecord {
   id: string;
   query: string;
@@ -6,6 +8,7 @@ export interface StoredRecord {
   source: string;
   score: number;
   timestamp: number;
+  sources?: SourceLink[];
 }
 
 interface RecordsConfig {

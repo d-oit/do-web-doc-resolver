@@ -1,4 +1,5 @@
 import { Logger } from "@/lib/log";
+import type { ProviderOutput } from "@/lib/results";
 import {
   extractViaLlmsTxt,
   extractViaJina,
@@ -8,9 +9,9 @@ import {
 } from "./url";
 import {
   searchViaExaMcp,
-  searchViaExaSdk,
-  searchViaSerper,
-  searchViaTavily,
+  searchViaExaSdkDetailed,
+  searchViaSerperDetailed,
+  searchViaTavilyDetailed,
   searchViaDuckDuckGoLite,
   searchViaDuckDuckGoFree,
   searchViaMistralWeb,
@@ -25,7 +26,7 @@ export type ProviderFn = (
   log: Logger,
   maxChars?: number,
   signal?: AbortSignal
-) => Promise<string | null>;
+) => Promise<string | ProviderOutput | null>;
 
 export interface ProviderKeys {
   SERPER_API_KEY?: string;
@@ -41,12 +42,12 @@ export { isUrl } from "@/lib/is-url";
 
 export const queryProviders: Record<string, ProviderFn> = {
   exa_mcp: async (q, _k, log, maxChars, signal) => searchViaExaMcp(q, log, maxChars, signal),
-  exa: async (q, k, log, maxChars, signal) => searchViaExaSdk(q, k.EXA_API_KEY || "", log, maxChars, signal),
-  serper: async (q, k, log, maxChars, signal) => searchViaSerper(q, k.SERPER_API_KEY || "", log, maxChars, signal),
+  exa: async (q, k, log, maxChars, signal) => searchViaExaSdkDetailed(q, k.EXA_API_KEY || "", log, maxChars, signal),
+  serper: async (q, k, log, maxChars, signal) => searchViaSerperDetailed(q, k.SERPER_API_KEY || "", log, maxChars, signal),
   brave: async (q, k, log, maxChars, signal) => searchViaBrave(q, k.BRAVE_API_KEY || "", log, maxChars, signal),
   mojeek: async (q, k, log, maxChars, signal) => searchViaMojeek(q, k.MOJEEK_API_KEY || "", log, maxChars, signal),
   wikipedia: async (q, _k, log, maxChars, signal) => searchViaWikipedia(q, log, maxChars, signal),
-  tavily: async (q, k, log, maxChars, signal) => searchViaTavily(q, k.TAVILY_API_KEY || "", log, maxChars, signal),
+  tavily: async (q, k, log, maxChars, signal) => searchViaTavilyDetailed(q, k.TAVILY_API_KEY || "", log, maxChars, signal),
   duckduckgo: async (q, _k, log, maxChars, signal) => {
     const lite = await searchViaDuckDuckGoLite(q, log, maxChars, signal);
     if (lite || signal?.aborted) return lite;
