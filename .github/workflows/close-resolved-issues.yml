@@ -8,6 +8,7 @@ on: # yamllint disable-line rule:truthy
     types: [closed]
 
 permissions:
+  contents: read
   issues: write
   pull-requests: read
 
@@ -70,7 +71,8 @@ jobs:
                 }
 
                 // Idempotent: a rerun must not duplicate the audit comment.
-                const { data: comments } = await github.rest.issues.listComments({
+                // Issues can have thousands of comments, so page through all.
+                const comments = await github.paginate(github.rest.issues.listComments, {
                   owner,
                   repo,
                   issue_number,

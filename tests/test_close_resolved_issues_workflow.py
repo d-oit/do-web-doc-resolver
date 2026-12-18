@@ -11,6 +11,7 @@ def test_close_resolved_issues_never_closes_on_its_own() -> None:
     workflow = yaml.safe_load(text)
 
     assert workflow["permissions"] == {
+        "contents": "read",
         "issues": "write",
         "pull-requests": "read",
     }
@@ -25,6 +26,7 @@ def test_close_resolved_issues_never_closes_on_its_own() -> None:
     assert "pull_request.merged" in text or "merged == true" in text
     assert "selectIssuesToClose" in script
     assert "commentMarker" in script
+    assert "github.paginate(github.rest.issues.listComments" in script
 
 
 def test_close_resolved_issues_reads_body_not_merged_payload_text() -> None:
