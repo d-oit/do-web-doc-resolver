@@ -7,13 +7,15 @@ import {
   selectIssuesToClose,
 } from "./close-resolved-issues.mjs";
 
-const mergedPr = (overrides = {}) => ({
-  number: 42,
-  merged: true,
-  body: "",
-  base: { ref: "main" },
-  ...overrides,
-});
+function mergedPr(overrides = {}) {
+  return {
+    number: 42,
+    merged: true,
+    body: "",
+    base: { ref: "main" },
+    ...overrides,
+  };
+}
 
 test("extracts closing keywords from the PR body", () => {
   const body = "Fixes #1\nCloses #22\nresolved #333\nRefs #4\nfix #5 and #6";

@@ -5,22 +5,9 @@
 // Only the PR body is inspected for closing keywords; the title is prose and
 // frequently quotes "Fixes #12" examples that must not become instructions.
 
-const CLOSING_KEYWORDS = [
-  'close',
-  'closes',
-  'closed',
-  'fix',
-  'fixes',
-  'fixed',
-  'resolve',
-  'resolves',
-  'resolved',
-];
-
-const CLOSING_PATTERN = new RegExp(
-  `\\b(?:${CLOSING_KEYWORDS.join('|')})\\s+#(\\d+)\\b`,
-  'gi',
-);
+// Closing keywords only: "closes #12", "fixed #34", "resolve #56".
+const CLOSING_PATTERN =
+  /\b(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\s+#(\d+)\b/gi;
 
 /**
  * Extract issue numbers referenced with a closing keyword in a PR body.
