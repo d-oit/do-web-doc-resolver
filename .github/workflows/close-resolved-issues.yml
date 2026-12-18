@@ -1,5 +1,8 @@
 name: Close Resolved Issues
 
+# GitHub already closes issues linked with closing keywords when the PR merges
+# into the default branch. This workflow only adds an audit comment for those
+# merges; it never closes issues itself and ignores non-default branches.
 on: # yamllint disable-line rule:truthy
   pull_request_target:
     types: [closed]
@@ -13,59 +16,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  close-on-pr-merge:
+  comment-on-linked-issues:
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-24.04
     timeout-minutes: 5
 
     steps:
-      - name: Close referenced issues
+      - name: Check out triage script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Comment on linked issues
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
+            const { commentMarker, selectIssuesToClose } = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/close-resolved-issues.mjs`
+            );
             const pr = context.payload.pull_request;
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-
-            if (!pr) {
-              core.setFailed('Missing pull_request payload.');
-              return;
-            }
-
-            const prNumber = pr.number;
-            const prTitle = pr.title ?? '';
-            const prBody = pr.body ?? '';
-            const prUrl = pr.html_url ?? '';
-            const mergedBy = pr.merged_by?.login ?? 'unknown';
-            const text = `${prTitle}\n${prBody}`.trim();
-
-            if (!text) {
-              core.info('PR title/body are empty. Nothing to process.');
-              return;
-            }
-
-            // Conservative matching: only explicit closing keywords.
-            // Examples: "closes #12", "fixed #34", "resolve #56"
-            const closingPattern = /\b(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\s+#(\d+)\b/gi;
-
-            const found = new Set();
-            for (const match of text.matchAll(closingPattern)) {
-              const n = Number.parseInt(match[1], 10);
-              if (Number.isInteger(n) && n > 0 && n !== prNumber) {
-                found.add(n);
-              }
-            }
-
-            const issueNumbers = [...found].sort((a, b) => a - b);
+            const { issueNumbers, reason } = selectIssuesToClose({
+              pr,
+              defaultBranch: context.payload.repository?.default_branch,
+            });
+            core.info(reason);
 
             if (issueNumbers.length === 0) {
-              core.info('No explicit closing issue references found in PR title or body.');
               return;
             }
 
-            core.info(`Found issue references: ${issueNumbers.map(n => `#${n}`).join(', ')}`);
-
-            const closed = [];
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const marker = commentMarker(pr.number);
+            const prUrl = pr.html_url ?? '';
+            const mergedBy = pr.merged_by?.login ?? 'unknown';
+            const commented = [];
             const skipped = [];
             const failed = [];
 
@@ -74,71 +61,52 @@ jobs:
                 const { data: issue } = await github.rest.issues.get({
                   owner,
                   repo,
-                  issue_number
+                  issue_number,
                 });
 
                 if (issue.pull_request) {
-                  skipped.push(`#${issue_number} is a pull request, not an issue`);
+                  skipped.push(`#${issue_number} is a pull request`);
                   continue;
                 }
 
-                if (issue.state === 'closed') {
-                  skipped.push(`#${issue_number} already closed`);
-                  continue;
-                }
-
-                await github.rest.issues.update({
+                // Idempotent: a rerun must not duplicate the audit comment.
+                const { data: comments } = await github.rest.issues.listComments({
                   owner,
                   repo,
                   issue_number,
-                  state: 'closed',
-                  state_reason: 'completed'
+                  per_page: 100,
                 });
+                if (comments.some((comment) => comment.body?.includes(marker))) {
+                  skipped.push(`#${issue_number} already annotated`);
+                  continue;
+                }
 
                 await github.rest.issues.createComment({
                   owner,
                   repo,
                   issue_number,
-                  body: `✅ Closed automatically via merged PR #${prNumber}${
-                    prUrl ? ` (${prUrl})` : ''}, merged by @${mergedBy}.`
+                  body: `${marker}\nMerged via PR #${pr.number}${prUrl ? ` (${prUrl})` : ''}, merged by @${mergedBy}.`,
                 });
-
-                closed.push(issue_number);
-                core.info(`Closed issue #${issue_number}`);
+                commented.push(issue_number);
               } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
                 failed.push(`#${issue_number}: ${message}`);
-                core.warning(`Could not process issue #${issue_number}: ${message}`);
               }
             }
 
             await core.summary
-              .addHeading('Issue closure result')
+              .addHeading('Linked issue comment result')
               .addTable([
                 [
                   { data: 'Status', header: true },
-                  { data: 'Items', header: true }
+                  { data: 'Items', header: true },
                 ],
-                [
-                  'Closed',
-                  closed.length ? closed.map(n => `#${n}`).join(', ') : 'None'
-                ],
-                [
-                  'Skipped',
-                  skipped.length ? skipped.join('; ') : 'None'
-                ],
-                [
-                  'Failed',
-                  failed.length ? failed.join('; ') : 'None'
-                ]
+                ['Commented', commented.length ? commented.map((n) => `#${n}`).join(', ') : 'None'],
+                ['Skipped', skipped.length ? skipped.join('; ') : 'None'],
+                ['Failed', failed.length ? failed.join('; ') : 'None'],
               ])
               .write();
 
-            if (failed.length === issueNumbers.length) {
-              core.setFailed('All referenced issues failed to process.');
-              return;
-            }
-
             if (failed.length > 0) {
-              core.warning(`Some issues failed to process: ${failed.join('; ')}`);
+              core.warning(`Some issues failed to comment: ${failed.join('; ')}`);
             }

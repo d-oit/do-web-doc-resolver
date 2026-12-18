@@ -34,6 +34,7 @@ pre-push = [
   "validate-skill-mirror",
   "validate-symlink",
   "validate-docs",
+  "node-test-github-scripts",
 ]
 
 # Decision-oriented signal sets. A set names sensors; it never embeds a
@@ -51,6 +52,7 @@ feedback = [
   "validate-symlink",
   "validate-file-size",
   "validate-docs",
+  "node-test-github-scripts",
 ]
 verification = [
   "python-lint",
@@ -73,6 +75,7 @@ verification = [
   "validate-symlink",
   "validate-file-size",
   "validate-docs",
+  "node-test-github-scripts",
 ]
 release = [
   "python-test",
@@ -310,3 +313,11 @@ when-changed = [
 inputs = ["docs/**/*.md", "agents-docs/**/*.md", "README.md", "AGENTS.md", "scripts/validate_docs.py"]
 timeout = 300
 fix = "Fix the reported broken link or missing document index entry."
+
+[[sensors]]
+name = "node-test-github-scripts"
+argv = ["node", "--test", ".github/scripts/*.test.mjs"]
+when-changed = [".github/scripts/**"]
+inputs = [".github/scripts/**/*.mjs"]
+timeout = 300
+fix = "Run `node --test .github/scripts/*.test.mjs` and fix the failing case."
