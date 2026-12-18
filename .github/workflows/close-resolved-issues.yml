@@ -109,6 +109,8 @@ jobs:
               ])
               .write();
 
-            if (failed.length > 0) {
+            if (failed.length > 0 && commented.length === 0) {
+              core.setFailed(`All linked issues failed to comment: ${failed.join('; ')}`);
+            } else if (failed.length > 0) {
               core.warning(`Some issues failed to comment: ${failed.join('; ')}`);
             }
