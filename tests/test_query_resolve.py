@@ -424,3 +424,30 @@ class TestResolveQueryEdgeCases:
         )
         results = list(resolve_query_stream("python&x=y?q=1"))
         assert len(results) == 1
+
+
+class TestCachedContentLimit:
+    """A shared cache row must be served at the caller's current limit."""
+
+    BODY = "# Heading\n\n    indented 😀 markdown\n\n" + "repeated line\n" * 12
+
+    @patch("scripts._query_resolve.get_semantic_cache")
+    def test_query_hit_respects_max_chars(self, mock_get_cache):
+        entry = Mock()
+        entry.result = {"source": "exa", "content": self.BODY, "url": "https://example.com"}
+        entry.similarity = 0.91
+        entry.query = "python async"
+        mock_cache = Mock()
+        mock_cache.query.return_value = entry
+        mock_get_cache.return_value = mock_cache
+
+        short = list(resolve_query_stream("python async", max_chars=100))[0]
+        assert short["content"] == self.BODY[:100]
+        assert short["semantic_cache_hit"] is True
+        assert short["semantic_similarity"] == 0.91
+
+        full = list(resolve_query_stream("python async", max_chars=len(self.BODY)))[0]
+        assert full["content"] == self.BODY
+
+        empty = list(resolve_query_stream("python async", max_chars=0))[0]
+        assert empty["content"] == ""

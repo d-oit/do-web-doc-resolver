@@ -8,6 +8,7 @@
 //! - `url`: URL resolution cascade
 //! - `query`: Query resolution cascade
 
+mod aggregate;
 pub mod cascade;
 mod query;
 mod url;
@@ -19,24 +20,20 @@ use crate::circuit_breaker::CircuitBreakerRegistry;
 use crate::compaction::compact_content;
 use crate::config::Config;
 use crate::error::ResolverError;
-use crate::metrics::ResolveMetrics;
 use crate::negative_cache::NegativeCache;
 use crate::providers::rate_limiter::RateLimiterRegistry;
-use crate::quality::score_content;
 use crate::routing_memory::RoutingMemory;
 use crate::semantic_cache::SemanticCache;
 use crate::state_store::PersistedState;
-use crate::synthesis::{deterministic_merge, synthesize_results};
 use crate::types::{ProviderType, ResolvedResult};
 use std::result::Result;
 use std::sync::{Arc, OnceLock};
-use std::time::Instant;
 use tokio::sync::RwLock;
 
 static LINK_REGEX: OnceLock<regex::Regex> = OnceLock::new();
 
 /// Extract links from content
-fn extract_links(content: &str) -> Vec<String> {
+pub(super) fn extract_links(content: &str) -> Vec<String> {
     let re = LINK_REGEX.get_or_init(|| regex::Regex::new(r"https?://[^\s)>\]]+").unwrap());
     re.find_iter(content)
         .map(|m| m.as_str().to_string())
@@ -125,6 +122,17 @@ impl Resolver {
         url: &str,
         config: &Config,
     ) -> Result<ResolvedResult, ResolverError> {
+        let mut budget = cascade::request_budget(config);
+        self.resolve_url_with_budget(url, config, &mut budget).await
+    }
+
+    /// Resolve a URL sharing the caller's request budget.
+    pub(crate) async fn resolve_url_with_budget(
+        &self,
+        url: &str,
+        config: &Config,
+        budget: &mut crate::routing::ResolutionBudget,
+    ) -> Result<ResolvedResult, ResolverError> {
         self.url_cascade
             .resolve(
                 url,
@@ -134,8 +142,7 @@ impl Resolver {
                 self.circuit_breakers.clone(),
                 self.routing_memory.clone(),
                 self.rate_limiters.clone(),
-                config.max_chars,
-                config.min_chars,
+                budget,
             )
             .await
     }
@@ -157,163 +164,23 @@ impl Resolver {
             .await
     }
 
-    /// Resolve and aggregate multiple results
-    pub async fn resolve_aggregated(&self, input: &str) -> Result<ResolvedResult, ResolverError> {
-        let start_time = Instant::now();
-        let mut metrics = ResolveMetrics::new();
-        let query = input; // For now assume query
-
-        // Check semantic cache for aggregated/synthesized result
-        if let Some(cache) = self.cache.as_ref() {
-            let cache_key = format!("aggregated:{input}");
-            if let Ok(Some(res)) = cache.query(&cache_key).await {
-                if let Some(res) = res.into_iter().next() {
-                    let cache_latency = start_time.elapsed().as_millis() as u64;
-                    let mut res = res;
-                    metrics.record_semantic_cache_hit(cache_latency, res.score);
-                    res.metrics = Some(metrics);
-                    return Ok(res);
-                }
-            }
-        }
-
-        let results = if is_url(input) {
-            vec![self.resolve_url(input).await?]
-        } else {
-            // Aggregation logic for queries
-            let providers = if self.config.providers_order.is_empty() {
-                vec![
-                    ProviderType::ExaMcp,
-                    ProviderType::Exa,
-                    ProviderType::Tavily,
-                ]
-            } else {
-                self.config
-                    .providers_order
-                    .iter()
-                    .filter_map(|p| p.parse::<ProviderType>().ok())
-                    .filter(|pt| pt.is_query_provider())
-                    .collect()
-            };
-
-            let mut all_results = Vec::new();
-            for pt in providers {
-                if self.config.is_skipped(pt.name()) {
-                    continue;
-                }
-                self.rate_limiters.acquire(pt.name()).await;
-                if let Ok(res) = self
-                    .query_cascade
-                    .search_with_provider(
-                        query,
-                        pt,
-                        self.config.exa_results,
-                        self.config.tavily_results,
-                    )
-                    .await
-                {
-                    all_results.extend(res);
-                }
-                if all_results.len() >= self.config.output_limit {
-                    break;
-                }
-            }
-            all_results
-        };
-
-        if results.is_empty() {
-            return Err(ResolverError::Provider(
-                "No results to aggregate".to_string(),
-            ));
-        }
-
-        // Synthesize if MISTRAL_API_KEY is available
-        if let Some(api_key) = self.config.api_key("mistral") {
-            let model = std::env::var("DO_WDR_SYNTHESIS_MODEL")
-                .unwrap_or_else(|_| "mistral-small-latest".to_string());
-            let synthesis_start = Instant::now();
-            match synthesize_results(
-                query,
-                &results,
-                &api_key,
-                &model,
-                self.cache.as_ref(),
-                &self.config,
-                &mut metrics,
-            )
-            .await
-            {
-                Ok(synthesized) => {
-                    let synthesis_latency = synthesis_start.elapsed().as_millis() as u64;
-
-                    let links = extract_links(&synthesized);
-                    let threshold = self.config.quality_threshold.unwrap_or(0.85);
-                    let quality = score_content(&synthesized, &links, threshold);
-                    metrics.record_gate(quality.score);
-
-                    let mut res = ResolvedResult::new(
-                        results[0].url.clone(),
-                        Some(synthesized),
-                        "synthesis",
-                        quality.score as f64,
-                    );
-                    metrics.record_provider(
-                        ProviderType::MistralWebSearch,
-                        synthesis_latency,
-                        true,
-                    );
-                    metrics.total_latency_ms = start_time.elapsed().as_millis() as u64;
-                    res.metrics = Some(metrics);
-
-                    // Store in semantic cache
-                    if self.config.semantic_cache.enabled {
-                        if let Some(cache) = self.cache.as_ref() {
-                            let cache_key = format!("aggregated:{input}");
-                            let _ = cache
-                                .store(&cache_key, std::slice::from_ref(&res), &res.source)
-                                .await;
-                        }
-                    }
-
-                    return Ok(res);
-                }
-                Err(err) => {
-                    // A Mistral failure (outage, quota, malformed response)
-                    // must not abort an aggregation that already fetched
-                    // usable provider results: fall through to the
-                    // deterministic merge below.
-                    tracing::warn!(
-                        "Synthesis failed, falling back to deterministic merge: {}",
-                        err
-                    );
-                }
-            }
-        }
-
-        // Fallback to deterministic merge for 2026 standards compliance
-        let content = deterministic_merge(&results);
-        let links = extract_links(&content);
-        let threshold = self.config.quality_threshold.unwrap_or(0.70);
-        let quality = score_content(&content, &links, threshold);
-        metrics.record_gate(quality.score);
-        metrics.total_latency_ms = start_time.elapsed().as_millis() as u64;
-
-        let mut final_res = ResolvedResult::new(
-            results[0].url.clone(),
-            Some(content),
-            "aggregated",
-            quality.score as f64,
-        );
-        final_res.metrics = Some(metrics);
-        Ok(final_res)
-    }
-
     /// Resolve directly with a specific provider
     pub async fn resolve_direct(
         &self,
         input: &str,
         provider: ProviderType,
     ) -> Result<ResolvedResult, ResolverError> {
+        let mut budget = cascade::request_budget(&self.config);
+        if !budget.can_try(provider.is_paid()) {
+            return Err(ResolverError::Config(format!(
+                "Provider {provider} rejected: {}",
+                budget
+                    .stop_reason
+                    .as_deref()
+                    .expect("denied budget has a stop reason")
+            )));
+        }
+
         // Check cache first
         if let Some(cache) = self.cache.as_ref() {
             if let Ok(Some(mut res)) = cache.query_url(input).await {

@@ -339,3 +339,135 @@ def test_open_circuit_breaker_skips_provider():
     )
 
     assert results[0]["source"] == "none"
+
+
+def _run(cascade_map, eligible, budget, breakers=None, skip=None):
+    return asyncio.run(
+        _drain(
+            cascade_stream_async(
+                target="https://example.com",
+                cascade_map=cascade_map,
+                eligible=eligible,
+                budget=budget,
+                metrics=_FakeMetrics(),
+                routing_memory=_FakeMemory(),
+                circuit_breakers=breakers or _FakeBreakers(),
+                semantic_cache_store=lambda *a: False,
+                routing_key="example.com",
+                skip_providers=skip,
+            )
+        )
+    )
+
+
+def test_paid_cap_one_starts_only_first_paid():
+    """Three paid candidates under a one-slot paid cap: only the first starts."""
+    started: list[str] = []
+
+    def make(name):
+        async def run():
+            started.append(name)
+            return None
+
+        return run
+
+    cascade_map = {
+        "exa": (ProviderType.EXA, make("exa")),
+        "tavily": (ProviderType.TAVILY, make("tavily")),
+        "serper": (ProviderType.SERPER, make("serper")),
+    }
+    budget = _budget(max_paid_attempts=1)
+
+    _run(cascade_map, ["exa", "tavily", "serper"], budget)
+
+    assert started == ["exa"]
+    assert budget.paid_attempts == 1
+
+
+def test_total_slots_bound_paid_escalation_after_free_failure():
+    """One failed free probe plus two paid candidates under two total slots."""
+    started: list[str] = []
+
+    async def failing_free():
+        return None
+
+    def make_paid(name):
+        async def run():
+            started.append(name)
+            return None
+
+        return run
+
+    cascade_map = {
+        "jina": (ProviderType.JINA, failing_free),
+        "exa": (ProviderType.EXA, make_paid("exa")),
+        "tavily": (ProviderType.TAVILY, make_paid("tavily")),
+    }
+    budget = _budget(max_provider_attempts=2, max_paid_attempts=2)
+
+    _run(cascade_map, ["jina", "exa", "tavily"], budget)
+
+    assert started == ["exa"]
+    assert budget.attempts == 2
+
+
+def test_total_slots_bound_free_batch():
+    """Three free candidates under two slots: only the first two start."""
+    started: list[str] = []
+
+    def make(name):
+        async def run():
+            started.append(name)
+            return None
+
+        return run
+
+    cascade_map = {
+        "jina": (ProviderType.JINA, make("jina")),
+        "exa_mcp": (ProviderType.EXA_MCP, make("exa_mcp")),
+        "duckduckgo": (ProviderType.DUCKDUCKGO, make("duckduckgo")),
+    }
+    budget = _budget(max_provider_attempts=2)
+
+    _run(cascade_map, ["jina", "exa_mcp", "duckduckgo"], budget)
+
+    assert started == ["jina", "exa_mcp"]
+    assert budget.attempts == 2
+
+
+def test_skipped_and_open_providers_do_not_consume_slots():
+    """Only real launches reserve budget."""
+    started: list[str] = []
+    breakers = _FakeBreakers()
+    breakers.opened.add("exa_mcp")
+
+    async def free():
+        started.append("jina")
+        return None
+
+    cascade_map = {
+        "duckduckgo": (ProviderType.DUCKDUCKGO, free),
+        "exa_mcp": (ProviderType.EXA_MCP, free),
+        "jina": (ProviderType.JINA, free),
+    }
+    budget = _budget(max_provider_attempts=1)
+
+    _run(cascade_map, ["duckduckgo", "exa_mcp", "jina"], budget, breakers, {"duckduckgo"})
+
+    assert started == ["jina"]
+    assert budget.attempts == 1
+
+
+def test_timed_out_probe_is_still_counted():
+    """A probe cancelled by the latency budget keeps its reservation."""
+
+    async def slow_free():
+        await asyncio.sleep(5)
+        return None
+
+    budget = _budget(max_total_latency_ms=150)
+
+    results = _run({"jina": (ProviderType.JINA, slow_free)}, ["jina"], budget)
+
+    assert results[-1]["source"] == "none"
+    assert budget.attempts == 1

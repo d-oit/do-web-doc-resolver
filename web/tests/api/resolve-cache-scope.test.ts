@@ -284,4 +284,29 @@ describe("POST /api/resolve cache scope", () => {
     expect(hit.data.markdown).toBe(refreshedDisplay);
     expect(providerState.calls).toHaveLength(2);
   });
+
+
+  it("hits when a URL-only provider is normalized away from the same selection", async () => {
+    const { token } = createSessionToken();
+    vi.stubEnv("FIRECRAWL_API_KEY", "test-firecrawl");
+    const content = acceptableContent("serper", QUERY);
+    providerState.content.set("serper", content);
+
+    const first = await resolve(
+      { ...BASE_OPTIONS, providers: ["firecrawl", "serper"], profile: "balanced" },
+      token
+    );
+    expect(first.response.status).toBe(200);
+    expect(first.data.cache_hit).toBe(false);
+    expect(providerState.calls.map((c) => c.provider)).toEqual(["serper"]);
+
+    const second = await resolve(
+      { ...BASE_OPTIONS, providers: ["serper"], profile: "balanced" },
+      token
+    );
+    expect(second.response.status).toBe(200);
+    expect(second.data.cache_hit).toBe(true);
+    expect(second.data.budget.attempts).toBe(0);
+    expect(providerState.calls.map((c) => c.provider)).toEqual(["serper"]);
+  });
 });

@@ -247,4 +247,92 @@ describe("parallel provider budget reservations", () => {
     expect(budget.getState().stopReason).toBe("max_total_latency_ms");
     budget.dispose();
   });
+  describe("provider normalization", () => {
+    beforeEach(() => {
+      vi.stubEnv("FIRECRAWL_API_KEY", "test-firecrawl");
+    });
+
+    it.each([false, true])(
+      "drops URL-only Firecrawl and keeps Serper (deepResearch=%s)",
+      async (deepResearch) => {
+        const { response, data } = await resolve({
+          query: "normalize url-only provider",
+          providers: ["firecrawl", "serper"],
+          profile: "fast",
+          deepResearch,
+        });
+
+        expect(response.status).toBe(200);
+        expect(providerState.calls.map((c) => c.provider)).toEqual(["serper"]);
+        expect(data.budget.attempts).toBe(1);
+        expect(data.budget.paidAttempts).toBe(1);
+      }
+    );
+
+    it.each([false, true])(
+      "keeps only Exa MCP for a Free exa_mcp+mistral selection (deepResearch=%s)",
+      async (deepResearch) => {
+        vi.stubEnv("MISTRAL_API_KEY", "test-mistral");
+        const { response, data } = await resolve({
+          query: "normalize free selection",
+          providers: ["exa_mcp", "mistral"],
+          profile: "free",
+          deepResearch,
+        });
+
+        expect(response.status).toBe(200);
+        expect(providerState.calls.map((c) => c.provider)).toEqual(["exa_mcp"]);
+        expect(data.budget.paidAttempts).toBe(0);
+      }
+    );
+
+    it.each([false, true])(
+      "falls back to DuckDuckGo for a Free mistral+duckduckgo selection (deepResearch=%s)",
+      async (deepResearch) => {
+        vi.stubEnv("MISTRAL_API_KEY", "test-mistral");
+        const { response, data } = await resolve({
+          query: "normalize free fallback",
+          providers: ["mistral", "duckduckgo"],
+          profile: "free",
+          deepResearch,
+        });
+
+        expect(response.status).toBe(200);
+        expect(providerState.calls.map((c) => c.provider)).toEqual(["duckduckgo"]);
+        expect(data.budget.paidAttempts).toBe(0);
+      }
+    );
+
+    it.each([false, true])(
+      "rejects a Firecrawl-only query selection without calling providers (deepResearch=%s)",
+      async (deepResearch) => {
+        const { response, data } = await resolve({
+          query: "firecrawl only",
+          providers: ["firecrawl"],
+          profile: "balanced",
+          deepResearch,
+        });
+
+        expect(response.status).toBe(400);
+        expect(data.error).toBe("No eligible query providers selected");
+        expect(providerState.calls).toHaveLength(0);
+      }
+    );
+
+    it.each([false, true])(
+      "rejects a paid-only Free selection before cache lookup (deepResearch=%s)",
+      async (deepResearch) => {
+        const { response, data } = await resolve({
+          query: "paid only free",
+          providers: ["exa", "tavily"],
+          profile: "free",
+          deepResearch,
+        });
+
+        expect(response.status).toBe(400);
+        expect(data.error).toBe("No eligible query providers selected");
+        expect(providerState.calls).toHaveLength(0);
+      }
+    );
+  });
 });

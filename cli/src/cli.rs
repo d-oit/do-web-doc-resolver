@@ -44,7 +44,7 @@ pub struct ResolveArgs {
     pub output: Option<String>,
 
     /// Provider to use (auto-detect if not specified)
-    #[arg(short, long)]
+    #[arg(short, long, conflicts_with = "synthesize")]
     pub provider: Option<String>,
 
     /// Skip specific providers (comma-separated)
@@ -169,6 +169,29 @@ mod tests {
             Commands::Config => {}
             _ => panic!("Expected Config command"),
         }
+    }
+
+    #[test]
+    fn test_provider_conflicts_with_synthesize() {
+        let err = Cli::try_parse_from([
+            "do-wdr",
+            "resolve",
+            "https://example.com",
+            "--provider",
+            "exa",
+            "--synthesize",
+        ])
+        .expect_err("provider and synthesize must conflict");
+        assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
+
+        let ok = Cli::try_parse_from([
+            "do-wdr",
+            "resolve",
+            "https://example.com",
+            "--provider",
+            "exa",
+        ]);
+        assert!(ok.is_ok());
     }
 
     #[test]

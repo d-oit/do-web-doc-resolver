@@ -3,7 +3,7 @@ mod tests {
     use crate::config::{Config, routing_profile_defaults};
     use crate::error::ResolverError;
     use crate::providers::QueryProvider;
-    use crate::resolver::cascade::{build_budget, classify_error};
+    use crate::resolver::cascade::{build_budget, classify_error, clears_query_gate};
     use crate::resolver::query::QueryCascade;
 
     #[test]
@@ -77,6 +77,24 @@ mod tests {
         let err = ResolverError::Network("connection refused".to_string());
         let classified = classify_error(&err);
         assert_eq!(classified, "provider_error");
+    }
+
+    #[test]
+    fn test_clears_query_gate_uses_configured_override() {
+        let mut config = Config::default();
+        let defaults = routing_profile_defaults("balanced");
+        let score = 0.72;
+
+        // Balanced default (0.70) already skips paid escalation.
+        assert!(clears_query_gate(score, &config, &defaults));
+
+        // A stricter override keeps the paid path open.
+        config.routing.min_free_quality_to_skip_paid = Some(0.95);
+        assert!(!clears_query_gate(score, &config, &defaults));
+
+        // Equality clears the gate.
+        config.routing.min_free_quality_to_skip_paid = Some(0.72);
+        assert!(clears_query_gate(score, &config, &defaults));
     }
 
     #[test]

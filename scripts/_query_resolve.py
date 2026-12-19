@@ -18,7 +18,7 @@ from scripts.providers_impl import (
     resolve_with_tavily,
     resolve_with_wikipedia,
 )
-from scripts.semantic_cache import get_semantic_cache
+from scripts.semantic_cache import get_semantic_cache, limit_cached_content
 from scripts.state import circuit_breakers as _circuit_breakers
 from scripts.state import routing_memory as _routing_memory
 
@@ -93,6 +93,7 @@ def resolve_query_stream(
     cached_result = _check_semantic_cache(query)
     if cached_result:
         cached_result["query"] = query
+        limit_cached_content(cached_result, max_chars)
         yield cached_result
         return
 

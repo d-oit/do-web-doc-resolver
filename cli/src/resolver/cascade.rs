@@ -2,7 +2,7 @@
 //!
 //! Shared functions used by both URL and query resolution.
 
-use crate::config::{Config, RoutingProfileConfig};
+use crate::config::{Config, RoutingProfileConfig, routing_profile_defaults};
 use crate::error::ResolverError;
 use crate::routing::ResolutionBudget;
 
@@ -100,6 +100,25 @@ pub fn build_budget(config: &Config, profile_defaults: &RoutingProfileConfig) ->
         elapsed_ms: 0,
         stop_reason: None,
     }
+}
+
+/// Build a request budget for the configured profile.
+pub(crate) fn request_budget(config: &Config) -> ResolutionBudget {
+    let profile_name = format!("{:?}", config.profile).to_lowercase();
+    build_budget(config, &routing_profile_defaults(&profile_name))
+}
+
+/// Whether a free-result score clears the configured skip-paid threshold.
+pub(crate) fn clears_query_gate(
+    score: f32,
+    config: &Config,
+    defaults: &RoutingProfileConfig,
+) -> bool {
+    let threshold = config
+        .routing
+        .min_free_quality_to_skip_paid
+        .unwrap_or(defaults.min_free_quality_to_skip_paid);
+    score + f32::EPSILON >= threshold
 }
 
 #[cfg(test)]

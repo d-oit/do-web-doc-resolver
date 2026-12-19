@@ -14,7 +14,7 @@ use crate::providers::rate_limiter::RateLimiterRegistry;
 use crate::providers::{DirectFetchProvider, DoclingProvider, MistralBrowserProvider, OcrProvider};
 use crate::providers::{FirecrawlProvider, JinaProvider, LlmsTxtProvider};
 use crate::quality::score_content;
-use crate::routing::plan_provider_order;
+use crate::routing::{ResolutionBudget, plan_provider_order};
 use crate::routing_memory::{Outcome, RoutingMemory};
 use crate::semantic_cache::SemanticCache;
 use crate::types::{ProviderType, ResolvedResult, RoutingDecision};
@@ -24,7 +24,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 
-use super::cascade::{build_budget, classify_error, extract_domain_or_default, is_safe_url};
+use super::cascade::{classify_error, extract_domain_or_default, is_safe_url};
 
 /// URL cascade resolver
 pub struct UrlCascade {
@@ -62,9 +62,10 @@ impl UrlCascade {
         circuit_breakers: Arc<RwLock<CircuitBreakerRegistry>>,
         routing_memory: Arc<RwLock<RoutingMemory>>,
         rate_limiters: Arc<RateLimiterRegistry>,
-        max_chars: usize,
-        min_chars: usize,
+        budget: &mut ResolutionBudget,
     ) -> Result<ResolvedResult, ResolverError> {
+        let max_chars = config.max_chars;
+        let min_chars = config.min_chars;
         let start_time = Instant::now();
         let mut metrics = ResolveMetrics::new();
 
@@ -74,7 +75,22 @@ impl UrlCascade {
 
         // Check for document or image format first
         if let Some(provider_type) = Self::check_format(url) {
-            return self.extract_with_provider(url, provider_type).await;
+            if !budget.can_try(provider_type.is_paid()) {
+                return Err(ResolverError::Config(format!(
+                    "Provider {provider_type} rejected: {}",
+                    budget
+                        .stop_reason
+                        .as_deref()
+                        .expect("denied budget has a stop reason")
+                )));
+            }
+            let started = Instant::now();
+            let result = self.extract_with_provider(url, provider_type).await;
+            budget.record_attempt(
+                provider_type.is_paid(),
+                started.elapsed().as_millis() as u64,
+            );
+            return result;
         }
 
         // Check semantic cache
@@ -93,7 +109,6 @@ impl UrlCascade {
 
         let profile_name = format!("{:?}", config.profile).to_lowercase();
         let profile_defaults = routing_profile_defaults(&profile_name);
-        let mut budget = build_budget(config, &profile_defaults);
         let mut routing_decisions = Vec::new();
         let mut best_free_result: Option<ResolvedResult> = None;
         let routing_key = extract_domain_or_default(url);
@@ -419,78 +434,5 @@ impl Default for UrlCascade {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::config::{Config, routing_profile_defaults};
-
-    #[test]
-    fn test_url_cascade_new() {
-        let _cascade = UrlCascade::new();
-    }
-
-    #[test]
-    fn test_check_format_is_case_insensitive_and_ignores_query() {
-        assert_eq!(
-            UrlCascade::check_format("https://example.com/paper.PDF"),
-            Some(ProviderType::Docling)
-        );
-        assert_eq!(
-            UrlCascade::check_format("https://example.com/paper.pdf?v=2"),
-            Some(ProviderType::Docling)
-        );
-        assert_eq!(
-            UrlCascade::check_format("https://example.com/slides.pptx#slide=3"),
-            Some(ProviderType::Docling)
-        );
-        assert_eq!(
-            UrlCascade::check_format("https://example.com/scan.JPEG"),
-            Some(ProviderType::Ocr)
-        );
-        assert_eq!(UrlCascade::check_format("https://example.com/page"), None);
-    }
-
-    #[test]
-    fn test_build_budget_free() {
-        let config = Config::default();
-        let defaults = routing_profile_defaults("free");
-        let budget = build_budget(&config, &defaults);
-        assert_eq!(budget.max_provider_attempts, 3);
-        assert!(!budget.allow_paid);
-    }
-
-    #[test]
-    fn test_build_budget_balanced() {
-        let config = Config::default();
-        let defaults = routing_profile_defaults("balanced");
-        let budget = build_budget(&config, &defaults);
-        assert!(budget.max_provider_attempts >= 4);
-        assert!(budget.allow_paid);
-    }
-
-    #[test]
-    fn test_extract_domain() {
-        let domain = extract_domain_or_default("https://docs.rs/tokio");
-        assert_eq!(domain, "docs.rs");
-    }
-
-    #[test]
-    fn test_is_safe_url_valid() {
-        assert!(is_safe_url("https://example.com"));
-    }
-
-    #[test]
-    fn test_is_safe_url_localhost() {
-        assert!(!is_safe_url("http://localhost:8080"));
-    }
-
-    #[test]
-    fn test_is_safe_url_private_ip() {
-        assert!(!is_safe_url("http://192.168.1.1"));
-    }
-
-    #[test]
-    fn test_classify_error_timeout() {
-        let err = ResolverError::Network("request timeout".to_string());
-        assert_eq!(classify_error(&err), "timeout");
-    }
-}
+#[path = "url_tests.rs"]
+mod tests;
