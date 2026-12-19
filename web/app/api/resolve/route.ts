@@ -205,7 +205,21 @@ export async function POST(request: NextRequest) {
     // Resolve the effective provider order once. The cache descriptor and the
     // execution path must use the same order, or a hit could return content
     // from a provider the caller did not request.
-    const normalizedProviders = urlMode ? [] : normalizeQueryProviders(providers, effectiveKeys);
+    //
+    // The budget belongs to this request, not to the cached result. A hit
+    // therefore reports zero new attempts instead of replaying the original
+    // execution counters. It is created before normalization because whether
+    // paid providers are affordable decides which of them survive.
+    const budget = new ResolutionBudget(profile);
+    const normalizedProviders = urlMode
+      ? []
+      : normalizeQueryProviders(providers, effectiveKeys, budget.canAffordPaid());
+    if (!urlMode && providers.length > 0 && normalizedProviders.length === 0) {
+      return NextResponse.json(
+        { error: "No eligible query providers selected" },
+        { status: 400 }
+      );
+    }
     const providerOrder = urlMode
       ? planProviderOrder({ isUrl: true, jsHeavy: detectJsHeavy(rawInput) })
       : normalizedProviders.length > 0
@@ -221,11 +235,6 @@ export async function POST(request: NextRequest) {
       deepResearch,
       maxChars,
     });
-
-    // The budget belongs to this request, not to the cached result. A hit
-    // therefore reports zero new attempts instead of replaying the original
-    // execution counters.
-    const budget = new ResolutionBudget(profile);
 
     // skipCache means "refresh": bypass the read, still write the fresh
     // result. Caller-supplied credentials bypass both directions because no

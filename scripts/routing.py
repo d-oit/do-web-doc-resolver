@@ -43,11 +43,26 @@ class ResolutionBudget:
             return False
         return True
 
-    def record_attempt(self, *, is_paid: bool, latency_ms: int) -> None:
+    def reserve(self, *, is_paid: bool) -> bool:
+        """Claim an attempt slot before launching a provider.
+
+        Denial leaves the counters untouched so a later free candidate can
+        still run. Callers that reserve must not record the attempt again on
+        completion.
+        """
+        if not self.can_try(is_paid=is_paid):
+            return False
+        self._count_attempt(is_paid=is_paid)
+        return True
+
+    def _count_attempt(self, *, is_paid: bool) -> None:
         self.attempts += 1
-        self.elapsed_ms += latency_ms
         if is_paid:
             self.paid_attempts += 1
+
+    def record_attempt(self, *, is_paid: bool, latency_ms: int) -> None:
+        self._count_attempt(is_paid=is_paid)
+        self.elapsed_ms += latency_ms
 
 
 PROFILE_BUDGETS = {

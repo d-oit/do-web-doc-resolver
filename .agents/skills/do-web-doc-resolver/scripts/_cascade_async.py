@@ -62,32 +62,21 @@ async def cascade_stream_async(
         except Exception as exc:  # pragma: no cover - cache writes are best-effort
             logger.debug("Semantic cache store failed for %s: %s", key, exc)
 
-    # Pre-filter eligible providers and prepare tasks
+    # Pre-filter eligible providers. Skipped, negatively cached and
+    # open-circuit candidates never consume budget: only real launches are
+    # reserved, inside `_launch` right before the factory runs.
     tasks_to_launch: list[tuple[str, ProviderType, Callable]] = []
     for p_name in eligible:
         if p_name in skip:
             continue
         pt, func = cascade_map[p_name]
 
-        if not budget.can_try(is_paid=pt.is_paid()):
-            if budget.stop_reason in ("paid_disabled", "max_paid_attempts"):
-                continue
-            break
         if scripts.cache_negative.should_skip_from_negative_cache(cache, target, p_name):
             continue
         if circuit_breakers.is_open(p_name):
             continue
 
         tasks_to_launch.append((p_name, pt, func))
-
-    if not tasks_to_launch:
-        yield {
-            "source": "none",
-            target_key: target,
-            "content": "Failed",
-            "error": f"No providers available. Stop reason: {budget.stop_reason}",
-        }
-        return
 
     # Free providers are launched together; paid providers are held back until
     # the free tier has actually failed to clear the quality gate. Launching
@@ -99,14 +88,27 @@ async def cascade_stream_async(
     active_tasks: dict[asyncio.Task, tuple[str, ProviderType, float]] = {}
     best_free_result: dict[str, Any] | None = None
     paid_launched = False
+    started_monotonic = time.monotonic()
+    initial_elapsed_ms = budget.elapsed_ms
     deadline = (
-        time.time() + budget.max_total_latency_ms / 1000.0 if budget.max_total_latency_ms else None
+        started_monotonic + budget.max_total_latency_ms / 1000.0
+        if budget.max_total_latency_ms
+        else None
     )
+
+    def _elapsed_ms() -> int:
+        """Wall-clock budget elapsed; overlapping probes must not each add."""
+        return initial_elapsed_ms + int((time.monotonic() - started_monotonic) * 1000)
 
     def _launch(batch: list[tuple[str, ProviderType, Callable]]) -> None:
         for p_name, pt, func in batch:
+            budget.elapsed_ms = _elapsed_ms()
+            if not budget.reserve(is_paid=pt.is_paid()):
+                if budget.stop_reason in ("paid_disabled", "max_paid_attempts"):
+                    continue
+                break
             logger.info("Starting parallel probe: %s", p_name)
-            start_time_probe = time.time()
+            start_time_probe = time.monotonic()
             task = asyncio.create_task(func())
             active_tasks[task] = (p_name, pt, start_time_probe)
 
@@ -119,13 +121,23 @@ async def cascade_stream_async(
         _launch(paid_tasks)
         paid_launched = True
 
+    if not active_tasks:
+        yield {
+            "source": "none",
+            target_key: target,
+            "content": "Failed",
+            "error": f"No providers available. Stop reason: {budget.stop_reason}",
+        }
+        return
+
     try:
         while active_tasks:
             # Wait for any task to complete, bounded by the remaining latency
             # budget so a hung provider cannot stall past the profile deadline.
+            budget.elapsed_ms = _elapsed_ms()
             timeout = None
             if deadline is not None:
-                timeout = deadline - time.time()
+                timeout = deadline - time.monotonic()
                 if timeout <= 0:
                     logger.info("Latency budget exhausted; cancelling remaining probes")
                     break
@@ -142,8 +154,8 @@ async def cascade_stream_async(
                 if task_done not in active_tasks:
                     continue
                 p_name_done, pt_done, s_time = active_tasks.pop(task_done)
-                latency = int((time.time() - s_time) * 1000)
-                budget.record_attempt(is_paid=pt_done.is_paid(), latency_ms=latency)
+                latency = int((time.monotonic() - s_time) * 1000)
+                budget.elapsed_ms = _elapsed_ms()
                 try:
                     res = task_done.result()
                 except Exception as e:
@@ -277,6 +289,7 @@ async def cascade_stream_async(
                     paid_launched = True
 
     finally:
+        budget.elapsed_ms = _elapsed_ms()
         for task in active_tasks:
             task.cancel()
 

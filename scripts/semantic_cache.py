@@ -436,6 +436,18 @@ _semantic_cache_instance: SemanticCache | None = None
 _semantic_cache_lock = threading.Lock()
 
 
+def limit_cached_content(result: dict[str, Any], max_chars: int) -> None:
+    """Apply the caller's output limit to a cached result in place.
+
+    A cache row is shared by every request for the same input, so it must be
+    restored at full length and only the copy handed to this caller is cut.
+    Non-string, missing or already-short content is left untouched.
+    """
+    content = result.get("content")
+    if isinstance(content, str) and max_chars >= 0 and len(content) > max_chars:
+        result["content"] = content[:max_chars]
+
+
 def get_semantic_cache() -> SemanticCache | None:
     global _semantic_cache_instance
     if _semantic_cache_instance is None:

@@ -436,15 +436,31 @@ export async function resolveQuery(
   );
 }
 
-export function normalizeQueryProviders(providerIds: string[], keys: ProviderKeys): string[] {
-  const normalized: string[] = [];
+/**
+ * Normalize a caller's provider selection.
+ *
+ * Names with no query implementation are dropped (a URL-only provider such as
+ * Firecrawl would otherwise reserve a paid slot and record a failure without
+ * making a request), and paid providers are dropped when the budget cannot
+ * afford them. The remaining list keeps first-occurrence order.
+ */
+export function normalizeQueryProviders(
+  providerIds: string[],
+  keys: ProviderKeys,
+  allowPaid: boolean
+): string[] {
+  const available: string[] = [];
   const seen = new Set<string>();
   for (const id of providerIds) {
     const name = id === "mistral" ? "mistral_websearch" : id;
     if (seen.has(name)) continue;
+    if (name !== "exa_mcp_mistral" && queryProviderFn(name) === null) continue;
     seen.add(name);
-    normalized.push(name);
+    available.push(name);
   }
+  const normalized = allowPaid
+    ? available
+    : available.filter((name) => !isPaidProvider(name));
   const hasMistral = !!(keys.MISTRAL_API_KEY || process.env.MISTRAL_API_KEY);
   if (hasMistral && normalized.includes("exa_mcp") && normalized.includes("mistral_websearch")) {
     return normalized

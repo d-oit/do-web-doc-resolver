@@ -457,3 +457,56 @@ class TestResolveUrlEdgeCases:
         )
         results = list(resolve_url_stream("https://example.com/photo.png"))
         assert len(results) == 1
+
+
+class TestCachedContentLimit:
+    """A shared cache row must be served at the caller's current limit."""
+
+    BODY = "# Heading\n\n    indented 😀 markdown\n\n" + "repeated line\n" * 12
+
+    @patch("scripts._url_resolve.get_semantic_cache")
+    def test_url_hit_respects_max_chars(self, mock_get_cache):
+        entry = Mock()
+        entry.result = {"source": "jina", "content": self.BODY, "url": "https://example.com"}
+        entry.similarity = 0.93
+        entry.query = "https://example.com"
+        mock_cache = Mock()
+        mock_cache.query.return_value = entry
+        mock_get_cache.return_value = mock_cache
+
+        short = list(resolve_url_stream("https://example.com", max_chars=100))[0]
+        assert short["content"] == self.BODY[:100]
+        assert short["semantic_cache_hit"] is True
+
+        full = list(resolve_url_stream("https://example.com", max_chars=len(self.BODY)))[0]
+        assert full["content"] == self.BODY
+
+        empty = list(resolve_url_stream("https://example.com", max_chars=0))[0]
+        assert empty["content"] == ""
+
+    @patch("scripts._url_resolve_async.get_semantic_cache")
+    def test_async_url_hit_respects_max_chars(self, mock_get_cache):
+        import asyncio
+
+        from scripts._url_resolve_async import resolve_url_stream_async
+
+        entry = Mock()
+        entry.result = {"source": "jina", "content": self.BODY, "url": "https://example.com"}
+        entry.similarity = 0.93
+        entry.query = "https://example.com"
+        mock_cache = Mock()
+        mock_cache.query.return_value = entry
+        mock_get_cache.return_value = mock_cache
+
+        async def collect(limit):
+            return [r async for r in resolve_url_stream_async("https://example.com", limit)]
+
+        short = asyncio.run(collect(100))[0]
+        assert short["content"] == self.BODY[:100]
+        assert short["semantic_cache_hit"] is True
+
+        full = asyncio.run(collect(len(self.BODY)))[0]
+        assert full["content"] == self.BODY
+
+        empty = asyncio.run(collect(0))[0]
+        assert empty["content"] == ""

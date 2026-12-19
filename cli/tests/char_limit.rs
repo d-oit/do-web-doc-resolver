@@ -95,4 +95,56 @@ mod char_limit_tests {
         assert!(metrics.provider_metrics.is_empty());
         assert!(metrics.total_latency_ms >= 1);
     }
+
+    #[tokio::test]
+    async fn aggregate_in_free_profile_prefers_url_cache_over_stale_synthesis() {
+        let (config, _temp_dir) = test_config();
+        let mut config = Config {
+            profile: do_wdr_lib::types::Profile::Free,
+            ..config
+        };
+        config.max_chars = 4000;
+        let resolver = Resolver::with_config(config).await;
+        let cache = resolver.cache().expect("semantic cache must be enabled");
+        let url = "https://example.org/docs/page";
+
+        let jina_text = format!("JINA BODY {}", "j".repeat(60));
+        cache
+            .store(
+                url,
+                &[ResolvedResult::new(
+                    url,
+                    Some(jina_text.clone()),
+                    "jina",
+                    0.9,
+                )],
+                "jina",
+            )
+            .await
+            .expect("store url");
+        let aggregate_key = format!("aggregated:{url}");
+        cache
+            .store(
+                &aggregate_key,
+                &[ResolvedResult::new(
+                    url,
+                    Some("STALE SYNTHESIS".to_string()),
+                    "synthesis",
+                    0.9,
+                )],
+                "synthesis",
+            )
+            .await
+            .expect("store aggregate");
+
+        let resolved = resolver
+            .resolve_aggregated(url)
+            .await
+            .expect("aggregated resolve");
+        assert_eq!(resolved.source, "aggregated");
+        let content = resolved.content.as_deref().unwrap_or_default();
+        assert!(content.contains("JINA BODY"));
+        assert!(content.contains(url));
+        assert!(!content.contains("STALE SYNTHESIS"));
+    }
 }

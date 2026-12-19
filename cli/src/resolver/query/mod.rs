@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 
-use super::cascade::{build_budget, classify_error};
+use super::cascade::{build_budget, classify_error, clears_query_gate};
 
 mod provider_search;
 
@@ -131,8 +131,7 @@ impl QueryCascade {
             if provider.is_paid {
                 if let Some(ref result) = best_free_result {
                     let score = result.score as f32;
-                    let threshold = profile_defaults.min_free_quality_to_skip_paid;
-                    if score + f32::EPSILON >= threshold {
+                    if clears_query_gate(score, config, &profile_defaults) {
                         metrics.record_gate(score);
                         let mut final_res = result.clone();
                         final_res.metrics = Some(metrics);
@@ -335,8 +334,7 @@ impl QueryCascade {
                             best_free_result = Some(candidate);
                         }
 
-                        let threshold = profile_defaults.min_free_quality_to_skip_paid;
-                        if quality.score + f32::EPSILON >= threshold {
+                        if clears_query_gate(quality.score, config, &profile_defaults) {
                             metrics.record_gate(quality.score);
                             first.metrics = Some(metrics);
                             first.score = quality.score as f64;

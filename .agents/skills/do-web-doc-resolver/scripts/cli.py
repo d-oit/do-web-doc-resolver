@@ -27,27 +27,13 @@ from scripts.resolve import (  # noqa: E402
 )
 
 
-async def _async_main(args):
-    """Async main function for URL resolution."""
-    profile = Profile(args.profile)
-    skip = set(args.skip) if args.skip else None
-
-    if args.provider:
-        results = [resolve_direct(args.input, ProviderType(args.provider), args.max_chars)]
-    elif args.providers_order:
-        order = [ProviderType(p.strip()) for p in args.providers_order.split(",")]
-        results = [resolve_with_order(args.input, order, args.max_chars)]
-    else:
-        if is_url(args.input):
-            # Use async URL resolver
-            results = []
-            async for res in resolve_url_stream_async(
-                args.input, args.max_chars, profile, skip_providers=skip
-            ):
-                results.append(res)
-        else:
-            results = list(resolve_query_stream(args.input, args.max_chars, skip, profile))
-    return results
+async def _collect_url(
+    url: str, max_chars: int, profile: Profile, skip: set[str] | None
+) -> list[dict]:
+    """Collect every result of the async URL cascade for one URL."""
+    return [
+        res async for res in resolve_url_stream_async(url, max_chars, profile, skip_providers=skip)
+    ]
 
 
 def main():
@@ -67,19 +53,28 @@ def main():
     if not args.input:
         parser.error("Input required")
 
-    # Use asyncio.run for URL resolution
-    if is_url(args.input) and not args.provider and not args.providers_order:
-        results = asyncio.run(_async_main(args))
-    else:
-        profile = Profile(args.profile)
-        skip = set(args.skip) if args.skip else None
-        if args.provider:
-            results = [resolve_direct(args.input, ProviderType(args.provider), args.max_chars)]
-        elif args.providers_order:
+    profile = Profile(args.profile)
+    skip = set(args.skip) if args.skip else None
+
+    if args.provider:
+        provider = ProviderType(args.provider)
+        if profile == Profile.FREE and provider.is_paid():
+            parser.error(f"--profile free cannot use paid provider: {provider.value}")
+        results = [resolve_direct(args.input, provider, args.max_chars)]
+    elif args.providers_order:
+        try:
             order = [ProviderType(p.strip()) for p in args.providers_order.split(",")]
-            results = [resolve_with_order(args.input, order, args.max_chars)]
-        else:
-            results = list(resolve_query_stream(args.input, args.max_chars, skip, profile))
+        except ValueError as exc:
+            parser.error(str(exc))
+        if profile == Profile.FREE:
+            order = [pt for pt in order if not pt.is_paid()]
+            if not order:
+                parser.error("--profile free requires at least one free provider")
+        results = [resolve_with_order(args.input, order, args.max_chars)]
+    elif is_url(args.input):
+        results = asyncio.run(_collect_url(args.input, args.max_chars, profile, skip))
+    else:
+        results = list(resolve_query_stream(args.input, args.max_chars, skip, profile))
 
     final_result = None
     for res in results:

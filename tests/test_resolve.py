@@ -3,6 +3,7 @@
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -21,6 +22,7 @@ from scripts.resolve import (
     resolve,
     resolve_with_duckduckgo,
 )
+from scripts.routing import ResolutionBudget
 
 
 # Deferred imports for live tests (require API keys)
@@ -1854,21 +1856,14 @@ class TestCascadeErrorHandling:
         mock_ddg.return_value = None
         mock_mw.return_value = None
 
-        # Budget: allows first attempt then exhausts
-        mock_budget = Mock()
-        mock_budget.min_free_quality_to_skip_paid = 0.99
-        call_counts = {"can_try": 0}
-
-        def can_try(is_paid=False):
-            call_counts["can_try"] += 1
-            if call_counts["can_try"] == 1:
-                return True
-            mock_budget.stop_reason = "max_provider_attempts"
-            return False
-
-        mock_budget.can_try = can_try
-        mock_budget.record_attempt = Mock()
-        mock_budget_cls.return_value = mock_budget
+        # Real budget with one query attempt: the first provider is admitted,
+        # every later candidate is denied.
+        mock_budget_cls.return_value = ResolutionBudget(
+            max_provider_attempts=1,
+            max_paid_attempts=2,
+            max_total_latency_ms=60_000,
+            min_free_quality_to_skip_paid=0.99,
+        )
 
         results = list(resolve_query_stream("test budget exhaust", profile=Profile.BALANCED))
 
@@ -1881,6 +1876,103 @@ class TestCascadeErrorHandling:
         mock_tav.assert_not_called()
         mock_ddg.assert_not_called()
         mock_mw.assert_not_called()
+
+    @patch("scripts._query_resolve.get_semantic_cache", return_value=None)
+    @patch("scripts._query_resolve.resolve_with_exa_mcp")
+    @patch("scripts._query_resolve.resolve_with_exa")
+    @patch("scripts._query_resolve.resolve_with_tavily")
+    @patch("scripts._query_resolve.resolve_with_duckduckgo")
+    @patch("scripts._query_resolve.resolve_with_mistral_websearch")
+    @patch("scripts.routing.ResolutionBudget")
+    def test_zero_p75_hedge_cannot_exceed_one_slot(
+        self, mock_budget_cls, mock_mw, mock_ddg, mock_tav, mock_exa, mock_mcp, mock_sc
+    ):
+        """A zero-p75 hedge must not start providers past the attempt cap."""
+        from scripts._query_resolve import _routing_memory, resolve_query_stream
+        from scripts.models import Profile, ResolvedResult
+
+        mock_budget_cls.return_value = ResolutionBudget(
+            max_provider_attempts=1,
+            max_paid_attempts=2,
+            max_total_latency_ms=60_000,
+            min_free_quality_to_skip_paid=0.99,
+        )
+        first = ResolvedResult(
+            source="exa_mcp",
+            content=("Answers the hedge slot query. " + "Documentation detail. " * 40),
+            url="https://example.com",
+        )
+
+        def slow_first(*_args, **_kwargs):
+            # Still running when the zero-p75 hedge fires: the old loop
+            # launched the next provider because no completion was recorded yet.
+            time.sleep(0.05)
+            return first
+
+        mock_mcp.side_effect = slow_first
+        mock_exa.return_value = None
+        mock_tav.return_value = None
+        mock_ddg.return_value = None
+        mock_mw.return_value = None
+
+        original_p75 = _routing_memory.get_p75_latency
+        _routing_memory.get_p75_latency = lambda d, p, default=3000: 0
+        try:
+            results = list(resolve_query_stream("test hedge slot", profile=Profile.BALANCED))
+        finally:
+            _routing_memory.get_p75_latency = original_p75
+
+        final = next((r for r in results if r.get("source") != "partial"), results[-1])
+        assert final["source"] == "exa_mcp"
+        assert "Answers the hedge slot query" in final["content"]
+        mock_exa.assert_not_called()
+        mock_tav.assert_not_called()
+
+    @patch("scripts._query_resolve.get_semantic_cache", return_value=None)
+    @patch("scripts._query_resolve.resolve_with_exa_mcp")
+    @patch("scripts._query_resolve.resolve_with_exa")
+    @patch("scripts._query_resolve.resolve_with_tavily")
+    @patch("scripts._query_resolve.resolve_with_duckduckgo")
+    @patch("scripts._query_resolve.resolve_with_mistral_websearch")
+    @patch("scripts.routing.ResolutionBudget")
+    def test_zero_p75_hedge_cannot_exceed_paid_cap(
+        self, mock_budget_cls, mock_mw, mock_ddg, mock_tav, mock_exa, mock_mcp, mock_sc
+    ):
+        """With one paid slot, hedging may start only the first paid provider."""
+        from scripts._query_resolve import _routing_memory, resolve_query_stream
+        from scripts.models import Profile, ResolvedResult
+
+        mock_budget_cls.return_value = ResolutionBudget(
+            max_provider_attempts=6,
+            max_paid_attempts=1,
+            max_total_latency_ms=60_000,
+            min_free_quality_to_skip_paid=0.99,
+        )
+        mock_mcp.return_value = ResolvedResult(
+            source="exa_mcp",
+            content=("Answers the hedge paid query. " + "Free detail. " * 40),
+            url="https://example.com",
+        )
+        mock_exa.return_value = ResolvedResult(
+            source="exa",
+            content=("Answers the hedge paid query. " + "Paid detail. " * 40),
+            url="https://example.com/paid",
+        )
+        mock_tav.return_value = None
+        mock_ddg.return_value = None
+        mock_mw.return_value = None
+
+        original_p75 = _routing_memory.get_p75_latency
+        _routing_memory.get_p75_latency = lambda d, p, default=3000: 0
+        try:
+            results = list(resolve_query_stream("test hedge paid", profile=Profile.BALANCED))
+        finally:
+            _routing_memory.get_p75_latency = original_p75
+
+        final = next((r for r in results if r.get("source") != "partial"), results[-1])
+        assert final["source"] == "exa"
+        mock_exa.assert_called()
+        mock_tav.assert_not_called()
 
     # ── URL cascade tests ──────────────────────────────────────────────
 
@@ -1951,21 +2043,13 @@ class TestCascadeErrorHandling:
         mock_mb.return_value = None
         mock_ddg.return_value = None
 
-        # Budget: allows a couple attempts then exhausts before firecrawl
-        mock_budget = Mock()
-        mock_budget.min_free_quality_to_skip_paid = 0.99
-        call_counts = {"can_try": 0}
-
-        def can_try(is_paid=False):
-            call_counts["can_try"] += 1
-            if call_counts["can_try"] <= 2:
-                return True
-            mock_budget.stop_reason = "max_provider_attempts"
-            return False
-
-        mock_budget.can_try = can_try
-        mock_budget.record_attempt = Mock()
-        mock_budget_cls.return_value = mock_budget
+        # Real budget with two URL attempts: exhausted before firecrawl.
+        mock_budget_cls.return_value = ResolutionBudget(
+            max_provider_attempts=2,
+            max_paid_attempts=2,
+            max_total_latency_ms=60_000,
+            min_free_quality_to_skip_paid=0.99,
+        )
 
         results = list(
             resolve_url_stream("https://example.com/budget-test", profile=Profile.BALANCED)

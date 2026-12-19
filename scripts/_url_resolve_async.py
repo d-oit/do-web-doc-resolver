@@ -20,7 +20,7 @@ from scripts.providers_impl import (
     resolve_with_mistral_browser,
     resolve_with_stealth,
 )
-from scripts.semantic_cache import get_semantic_cache
+from scripts.semantic_cache import get_semantic_cache, limit_cached_content
 from scripts.state import circuit_breakers as _circuit_breakers
 from scripts.state import routing_memory as _routing_memory
 from scripts.utils import compact_content
@@ -61,6 +61,7 @@ async def resolve_url_stream_async(
     cached_result = await asyncio.to_thread(_check_semantic_cache, url)
     if cached_result:
         cached_result["url"] = url
+        limit_cached_content(cached_result, max_chars)
         yield cached_result
         return
 
