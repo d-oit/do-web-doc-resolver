@@ -136,3 +136,10 @@
 - **Issue**: No results found.
 - **Action Taken**: Deprioritized duckduckgo in the routing logic.
 - **Status**: Monitoring for stability.
+
+## Provider Alert: duckduckgo unstable
+
+- **Date**: 2026-12-20
+- **Issue**: No results found.
+- **Action Taken**: Deprioritized duckduckgo in the routing logic.
+- **Status**: Monitoring for stability.
