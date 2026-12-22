@@ -13,8 +13,9 @@ name: auto-release
 #   SHA instead of trusting the trigger alone.
 # - `prepare` opens (or refreshes) one `release/vX.Y.Z` proposal after the
 #   gate; a maintainer merges it. `ship` tags the version already on `main`
-#   after tag-time preflight; the tag push fires `release.yml`, which builds
-#   the binaries and publishes the GitHub Release.
+#   after tag-time preflight, then dispatches `release.yml` (a tag pushed with
+#   `GITHUB_TOKEN` does not trigger `push` workflows), which builds the
+#   binaries and publishes the GitHub Release.
 # - A proposal the derivation no longer produces is closed as superseded, so
 #   at most one automation-owned proposal is open.
 #
@@ -314,6 +315,7 @@ jobs:
        github.event.workflow_run.conclusion == 'success') ||
       github.event_name == 'workflow_dispatch'
     permissions:
+      actions: write
       contents: write
     steps:
       - name: Checkout main tip
@@ -371,4 +373,5 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git tag -a "$tag" -m "Release $tag"
           git push origin "$tag"
-          printf 'tagged %s at %s; release.yml takes it from here\n' "$tag" "$sha"
+          gh workflow run release.yml -f tag="$tag"
+          printf 'tagged %s at %s; dispatched release.yml to publish it\n' "$tag" "$sha"

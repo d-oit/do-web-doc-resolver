@@ -71,7 +71,15 @@ required checks), `.github/workflows/auto-release.yml` derives the bump from
 conventional commits since the last release tag and opens (or refreshes) one
 `release/vX.Y.Z` proposal. A maintainer merges the proposal; `ship` then tags
 the version on `main` after tag-time preflight (manifests in sync, changelog
-section present, gate still green), and the tag push fires `release.yml`.
+section present, gate still green), then dispatches `release.yml` to build and
+publish the GitHub Release. A tag pushed with `GITHUB_TOKEN` does not trigger
+`push` workflows, so the dispatch is required.
+
+If a release tag exists without a published GitHub Release, recover it with:
+
+```bash
+gh workflow run release.yml -f tag=vX.Y.Z
+```
 
 Policy (`scripts/release_derive.py`, tested by
 `tests/test_release_derive.py`):
