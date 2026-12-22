@@ -46,8 +46,8 @@ jobs:
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v7.0.5
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          commit-message: "chore: deprioritize failing providers"
-          title: "Provider Alert: Automated Routing Adjustment"
+          commit-message: "chore(resolver): deprioritize failing providers"
+          title: "chore(resolver): deprioritize failing providers"
           body: |
             The weekly provider check detected instability in one or more search/scrape APIs.
 
