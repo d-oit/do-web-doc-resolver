@@ -47,6 +47,14 @@ vi.mock("../../lib/resolvers/index", () => {
   };
 });
 
+vi.mock("../../lib/validation", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/validation")>();
+  return {
+    ...actual,
+    validateUrlForFetchAsync: vi.fn().mockResolvedValue({ valid: true }),
+  };
+});
+
 vi.mock("../../lib/rate-limit", () => ({
   enforceRateLimit: vi.fn().mockResolvedValue({
     allowed: true,
