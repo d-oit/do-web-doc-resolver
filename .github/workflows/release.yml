@@ -5,6 +5,11 @@ on: # yamllint disable-line rule:truthy
     tags:
       - "v*.*.*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing vX.Y.Z tag to release"
+        required: false
+        type: string
 
 # Restrict global permissions; each job overrides what it needs
 permissions:
@@ -25,6 +30,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: "refs/tags/${{ inputs.tag || github.ref_name }}"
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -46,6 +53,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: "refs/tags/${{ inputs.tag || github.ref_name }}"
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
@@ -94,6 +103,8 @@ jobs:
             asset_name: do-wdr-windows-x86_64.exe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: "refs/tags/${{ inputs.tag || github.ref_name }}"
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
@@ -138,11 +149,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: "refs/tags/${{ inputs.tag || github.ref_name }}"
           fetch-depth: 0
 
       - name: Extract version from tag
         id: version
-        run: echo "VERSION=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          case "$RELEASE_TAG" in
+            v*.*.*) ;;
+            *)
+              echo "release tag must look like vX.Y.Z (got '$RELEASE_TAG')" >&2
+              exit 1
+              ;;
+          esac
+          echo "VERSION=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Download release assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -157,7 +179,8 @@ jobs:
         id: changelog
         run: |
           {
-            VERSION="${GITHUB_REF_NAME#v}"
+            VERSION="${{ steps.version.outputs.VERSION }}"
+            VERSION="${VERSION#v}"
             awk -v ver="$VERSION" '
               $0 ~ "^## \\[" ver "\\]" { found=1; next }
               found && /^## \[/ { exit }
