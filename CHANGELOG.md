@@ -1,3 +1,42 @@
+## [0.6.0] - 2026-12-23
+
+### Added
+
+- **Web**: show the winning provider and export source links with each result (#815)
+- **Web**: add NDJSON streaming cascade progress to resolver API and UI (#807)
+- add Wikipedia, Brave, and Mojeek query providers (#805)
+
+### Changed
+
+- **Docs**: mark Plan 22 Wave C2 done (#809)
+- **Docs**: mark Plan 22 Wave C1 done (#806)
+
+### Fixed
+
+- dispatch release workflow after auto-release tags main (#828)
+- **Web**: mock DNS in char-limit URL test (#827)
+- enforce provider selection and spending limits (#820)
+- only annotate issues merged into the default branch (#818) (#819)
+- **Web**: parse JSON and streamed Exa MCP responses consistently (#814)
+- leave outdated review threads open (#816)
+- **Web**: apply quality thresholds before selecting and caching results (#813)
+- require retrieval evidence from Mistral adapters (#812)
+- enforce requested character limit on assembled and cached Markdown (#810)
+- **Web**: reserve parallel attempts before dispatch and enforce a shared deadline (#785) (#808)
+- **Web**: Skip ineligible providers without terminating the free cascade (#804)
+- approve CI runs for bot-created release PRs (#802)
+- guard artifact uploads and make evidence retry-safe (#801)
+- **CLI**: prevent UTF-8 boundary panic in synthesis truncation (#799)
+
+### Dependencies
+
+- **Web**: bump axios override to 1.23.0 (#830)
+- bump typescript from 6.0.3 to 7.1.2 in /web (#825)
+- bump the npm-deps group in /web with 10 updates (#824)
+- bump the github-actions group with 3 updates (#826)
+- bump the cargo-deps group in /cli with 3 updates (#823)
+- bump vite (#817)
+
 ## [0.5.1] - 2026-12-15
 
 ### Fixed
