@@ -81,6 +81,14 @@ If a release tag exists without a published GitHub Release, recover it with:
 gh workflow run release.yml -f tag=vX.Y.Z
 ```
 
+`release-retry.yml` retries a failed release run when a job was cancelled
+before any step ran (a GitHub-hosted runner was never acquired), up to 5
+attempts. Other failures need a manual rerun:
+
+```bash
+gh run rerun <release-run-id> --failed
+```
+
 Policy (`scripts/release_derive.py`, tested by
 `tests/test_release_derive.py`):
 

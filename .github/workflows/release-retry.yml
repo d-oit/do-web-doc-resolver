@@ -1,0 +1,55 @@
+name: Release retry
+
+# GitHub-hosted macOS runners sometimes never acquire a macOS job: the job
+# waits with zero steps, then is cancelled after about 15 minutes. A cancelled
+# run does not publish the GitHub Release, so retry only that case, up to a
+# small attempt limit. Genuine build failures are left alone.
+
+on: # yamllint disable-line rule:truthy
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Retry cancelled release jobs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' ||
+      github.event.workflow_run.conclusion == 'cancelled'
+    permissions:
+      actions: write
+    steps:
+      - name: Rerun cancelled jobs while attempts remain
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          MAX_ATTEMPTS: '5'
+        run: |
+          set -euo pipefail
+          attempt="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" --jq '.run_attempt')"
+          stale="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length')"
+          printf 'run %s attempt %s: %s job(s) cancelled before any step ran\n' \
+            "$RUN_ID" "$attempt" "$stale"
+          if [ "$stale" -eq 0 ]; then
+            printf 'no runner-starvation cancellation; leaving the run as is\n'
+            exit 0
+          fi
+          if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+            printf 'attempt limit %s reached; operator recovery: gh run rerun %s --failed\n' \
+              "$MAX_ATTEMPTS" "$RUN_ID"
+            exit 0
+          fi
+          gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"
+          printf 'rerun requested for run %s (attempt %s -> %s)\n' \
+            "$RUN_ID" "$attempt" "$((attempt + 1))"
