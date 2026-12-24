@@ -4,6 +4,7 @@
 //! using a low-cost provider cascade.
 
 pub mod bias_scorer;
+pub mod cache_only;
 pub mod circuit_breaker;
 pub mod cli;
 pub mod compaction;

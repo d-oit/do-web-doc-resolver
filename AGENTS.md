@@ -86,6 +86,13 @@ Detailed reference material in `agents-docs/`:
 | `skill-creator` | `.agents/skills/skill-creator/` | Create, edit, and benchmark agent skills |
 | `vercel-cli` | `.agents/skills/vercel-cli/` | Deploy and manage projects on Vercel from the command line |
 
+## Rust CLI Offline Mode
+
+Rust CLI (`do-wdr`) only. Example: `do-wdr resolve "https://docs.python.org/3/" --cache-only`.
+
+- `--cache-only`: URL only; answer from the local cache; no provider calls; nonzero on miss.
+- `--skip-cache`: skip cache reads and startup pre-warming; fetch normally.
+
 ## Coding Workflow
 
 ### Branching & Commits
