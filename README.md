@@ -144,6 +144,19 @@ print(result["content"])
 ./cli/target/release/do-wdr resolve "rust tokio tutorial"
 ```
 
+For offline agent runs, the Rust CLI can answer exact URL lookups from the local
+semantic cache or skip cache reads and startup pre-warming. The Python and Web
+runtimes do not have these flags.
+
+```bash
+./cli/target/release/do-wdr resolve "https://docs.python.org/3/" --cache-only --json
+./cli/target/release/do-wdr resolve "https://docs.python.org/3/" --skip-cache
+```
+
+`--cache-only` never calls a provider. It exits nonzero on a cache miss, a
+disabled or unreadable cache, or a non-URL input. `--skip-cache` still fetches
+the requested input normally.
+
 ### Web UI
 
 ```bash

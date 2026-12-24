@@ -83,6 +83,14 @@ pub struct ResolveArgs {
     #[arg(long, default_value = "false")]
     pub skip_cache: bool,
 
+    /// Answer from the local cache only; never call a provider (URL input only)
+    #[arg(
+        long,
+        default_value = "false",
+        conflicts_with_all = ["provider", "synthesize", "skip_cache"]
+    )]
+    pub cache_only: bool,
+
     /// Synthesize multiple results using AI
     #[arg(long, default_value = "false")]
     pub synthesize: bool,
@@ -192,6 +200,39 @@ mod tests {
             "exa",
         ]);
         assert!(ok.is_ok());
+    }
+
+    #[test]
+    fn test_cache_only_parses() {
+        let cli = Cli::parse_from([
+            "do-wdr",
+            "resolve",
+            "https://example.org/docs/page",
+            "--cache-only",
+        ]);
+        match cli.command {
+            Commands::Resolve(args) => assert!(args.cache_only),
+            _ => panic!("Expected Resolve command"),
+        }
+    }
+
+    #[test]
+    fn test_cache_only_rejects_provider_synthesize_and_skip_cache() {
+        for extra in [
+            &["--provider", "exa"][..],
+            &["--synthesize"][..],
+            &["--skip-cache"][..],
+        ] {
+            let mut args = vec![
+                "do-wdr",
+                "resolve",
+                "https://example.org/docs/page",
+                "--cache-only",
+            ];
+            args.extend_from_slice(extra);
+            let err = Cli::try_parse_from(&args).expect_err("cache-only must conflict");
+            assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
+        }
     }
 
     #[test]

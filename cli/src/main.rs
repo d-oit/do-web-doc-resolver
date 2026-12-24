@@ -114,6 +114,42 @@ fn build_config(
     config
 }
 
+/// Write a resolved result to the configured outputs.
+fn emit_result(
+    res: &do_wdr_lib::types::ResolvedResult,
+    output: Option<&str>,
+    json: bool,
+    metrics_json: bool,
+    metrics_file: Option<String>,
+) -> Result<()> {
+    if let Some(metrics) = &res.metrics {
+        if metrics_json {
+            println!("{}", serde_json::to_string_pretty(metrics)?);
+        }
+        if let Some(path) = metrics_file {
+            std::fs::write(path, serde_json::to_string_pretty(metrics)?)?;
+        }
+    }
+
+    if json {
+        let json_output = JsonOutput::from_result(res);
+        if let Some(out_path) = output {
+            let json_str = serde_json::to_string_pretty(&json_output)?;
+            std::fs::write(out_path, &json_str)?;
+        } else {
+            json_output.print();
+        }
+    } else {
+        let content = res.content.as_deref().unwrap_or_default();
+        if let Some(out_path) = output {
+            std::fs::write(out_path, content)?;
+        } else {
+            println!("{content}");
+        }
+    }
+    Ok(())
+}
+
 /// Handle the resolve command
 #[allow(clippy::too_many_arguments)]
 async fn handle_resolve(
@@ -126,6 +162,7 @@ async fn handle_resolve(
     metrics_file: Option<String>,
     skip_cache: bool,
     synthesize: bool,
+    cache_only: bool,
 ) -> Result<()> {
     tracing::info!("Resolving: {}", input);
 
@@ -133,9 +170,26 @@ async fn handle_resolve(
     if skip_cache {
         config.semantic_cache.enabled = false;
     }
+
+    // Cache-only runs straight to a local lookup: no resolver, no prewarming
+    // and no provider fallback.
+    if cache_only {
+        return match do_wdr_lib::cache_only::resolve_cached_url(input, &config).await {
+            Ok(res) => emit_result(&res, output, json, metrics_json, metrics_file),
+            Err(e) => {
+                if json {
+                    JsonOutput::error(&e.to_string()).print();
+                }
+                Err(anyhow::anyhow!("{e}"))
+            }
+        };
+    }
+
     let resolver = Arc::new(Resolver::with_config(config.clone()).await);
 
-    if let Err(e) = do_wdr_lib::startup::prewarm_cache(resolver.clone(), &config).await {
+    if skip_cache {
+        tracing::debug!("Skipping cache pre-warming because --skip-cache is set");
+    } else if let Err(e) = do_wdr_lib::startup::prewarm_cache(resolver.clone(), &config).await {
         tracing::warn!("Cache pre-warming failed: {}", e);
     }
 
@@ -155,34 +209,7 @@ async fn handle_resolve(
     resolver.persist_state().await;
 
     match result {
-        Ok(res) => {
-            if let Some(metrics) = &res.metrics {
-                if metrics_json {
-                    println!("{}", serde_json::to_string_pretty(metrics)?);
-                }
-                if let Some(path) = metrics_file {
-                    std::fs::write(path, serde_json::to_string_pretty(metrics)?)?;
-                }
-            }
-
-            if json {
-                let json_output = JsonOutput::from_result(&res);
-                if let Some(out_path) = output {
-                    let json_str = serde_json::to_string_pretty(&json_output)?;
-                    std::fs::write(out_path, &json_str)?;
-                } else {
-                    json_output.print();
-                }
-            } else {
-                let content = res.content.unwrap_or_default();
-                if let Some(out_path) = output {
-                    std::fs::write(out_path, &content)?;
-                } else {
-                    println!("{content}");
-                }
-            }
-            Ok(())
-        }
+        Ok(res) => emit_result(&res, output, json, metrics_json, metrics_file),
         Err(e) => {
             if json {
                 let err_msg = e.to_string();
@@ -227,6 +254,7 @@ fn main() -> ExitCode {
                     args.metrics_file.clone(),
                     args.skip_cache,
                     args.synthesize,
+                    args.cache_only,
                 ))
         }
         do_wdr_lib::cli::Commands::Providers => {

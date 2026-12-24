@@ -119,7 +119,10 @@ RESOLVE OPTIONS:
         --provider <NAME>     Use specific provider only
     -o, --output <FILE>       Output file (stdout if not specified)
         --min-chars <NUM>     Minimum characters for valid content
-        --skip-cache          Skip semantic cache
+        --skip-cache          Skip semantic cache and startup pre-warming
+        --cache-only          Answer from the local cache only; never call a provider
+                              (URL input only; conflicts with --provider,
+                              --synthesize and --skip-cache)
         --synthesize          Synthesize multiple results using AI
         --quality-threshold <F>  Quality threshold for content scoring
         --metrics-json        Output metrics as JSON
@@ -146,7 +149,18 @@ do-wdr resolve "query" --provider duckduckgo
 
 # Debug output
 do-wdr -vv resolve "query"
+
+# Offline agent run: answer a previously resolved URL from the local cache only
+do-wdr resolve "https://docs.python.org/3/" --cache-only --json
+
+# Skip cache reads and startup pre-warming, then fetch the requested input
+do-wdr resolve "https://docs.python.org/3/" --skip-cache
 ```
+
+`--cache-only` and the pre-warming skip exist only in the Rust CLI. `--cache-only`
+never calls a provider: it exits nonzero on a cache miss, a disabled or unreadable
+cache, or a non-URL input. Builds without the `semantic-cache` feature report
+cache-only mode as unsupported.
 
 ## Configuration
 
