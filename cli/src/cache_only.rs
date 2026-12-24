@@ -62,16 +62,21 @@ pub enum CacheOnlyError {
     },
 }
 
-/// Reject non-URL input and blocked URLs before any cache or provider work.
-fn validate_url(url: &str) -> Result<(), CacheOnlyError> {
-    let parsed = url::Url::parse(url).map_err(|_| CacheOnlyError::NotAUrl(url.to_string()))?;
+/// Validate the input and return its canonical URL form.
+///
+/// Trimming and canonicalization keep uppercase schemes, uppercase hosts and
+/// surrounding whitespace inside the URL key space instead of the query
+/// namespace.
+fn canonical_url(input: &str) -> Result<String, CacheOnlyError> {
+    let parsed =
+        url::Url::parse(input.trim()).map_err(|_| CacheOnlyError::NotAUrl(input.to_string()))?;
     if !matches!(parsed.scheme(), "http" | "https") {
-        return Err(CacheOnlyError::NotAUrl(url.to_string()));
+        return Err(CacheOnlyError::NotAUrl(input.to_string()));
     }
-    if !is_safe_url(url) {
-        return Err(CacheOnlyError::BlockedUrl(url.to_string()));
+    if !is_safe_url(parsed.as_str()) {
+        return Err(CacheOnlyError::BlockedUrl(input.to_string()));
     }
-    Ok(())
+    Ok(parsed.to_string())
 }
 
 /// Turn a cache lookup result into a hit, miss, or read-failure error.
@@ -106,10 +111,10 @@ fn complete_lookup(
 ///
 /// Never builds the resolver, prewarms domains, or falls back to a provider.
 pub async fn resolve_cached_url(
-    url: &str,
+    input: &str,
     config: &Config,
 ) -> Result<ResolvedResult, CacheOnlyError> {
-    validate_url(url)?;
+    let url = canonical_url(input)?;
 
     #[cfg(feature = "semantic-cache")]
     {
@@ -128,8 +133,8 @@ pub async fn resolve_cached_url(
                 detail: "the cache directory could not be created".to_string(),
             })?;
         let started = Instant::now();
-        let result = cache.query_url(url).await;
-        complete_lookup(url, config, result, started.elapsed().as_millis() as u64)
+        let result = cache.query_url_strict(&url).await;
+        complete_lookup(&url, config, result, started.elapsed().as_millis() as u64)
     }
 
     #[cfg(not(feature = "semantic-cache"))]

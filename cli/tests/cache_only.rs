@@ -128,6 +128,34 @@ mod with_cache_feature {
     }
 
     #[tokio::test]
+    async fn cache_only_canonicalizes_url_spellings_instead_of_using_query_keys() {
+        let dir = TempDir::new().expect("temp dir");
+        seed_cache(dir.path(), URL, "URL BODY").await;
+        // The same token sorted text in the query namespace must never answer
+        // an uppercase or whitespace-padded URL request.
+        seed_cache(dir.path(), "docs example https org page", "QUERY BODY").await;
+
+        for spelling in [
+            "HTTPS://EXAMPLE.ORG/docs/page",
+            "  HTTPS://Example.Org/docs/page  ",
+        ] {
+            let output = run(
+                &["resolve", spelling, "--cache-only", "--json"],
+                dir.path(),
+                &[],
+            );
+            assert!(
+                output.status.success(),
+                "spelling {spelling:?} stderr: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let payload: serde_json::Value =
+                serde_json::from_str(&String::from_utf8_lossy(&output.stdout)).expect("json");
+            assert_eq!(payload["content"], "URL BODY", "spelling {spelling:?}");
+        }
+    }
+
+    #[tokio::test]
     async fn cache_only_miss_is_distinct_from_cache_unavailable() {
         let dir = TempDir::new().expect("temp dir");
         seed_cache(dir.path(), "https://example.org/a/b", "cached body").await;

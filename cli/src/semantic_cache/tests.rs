@@ -5,6 +5,65 @@ mod tests_semantic {
     use crate::Config;
 
     #[tokio::test]
+    async fn test_query_url_strict_reports_malformed_entry() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let mut config = Config::default();
+        config.semantic_cache.enabled = true;
+        config.semantic_cache.path = temp_dir.path().to_str().unwrap().to_string();
+        let cache = SemanticCache::new(&config).await.unwrap().unwrap();
+
+        let url = "https://example.org/docs/page";
+        let vector = cache.encode_query(url);
+        let key = SemanticCache::cache_key(url);
+        let mut metadata = std::collections::HashMap::new();
+        metadata.insert(
+            "query".to_string(),
+            serde_json::Value::String(url.to_string()),
+        );
+        metadata.insert(
+            "results".to_string(),
+            serde_json::Value::String("not a result list".to_string()),
+        );
+        metadata.insert(
+            "provider".to_string(),
+            serde_json::Value::String("jina".to_string()),
+        );
+        metadata.insert(
+            "timestamp".to_string(),
+            serde_json::Value::String(chrono::Utc::now().to_rfc3339()),
+        );
+        metadata.insert(
+            "cache_version".to_string(),
+            serde_json::Value::String(super::super::normalize::CACHE_METADATA_VERSION.to_string()),
+        );
+        metadata.insert(
+            "kind".to_string(),
+            serde_json::Value::String("url".to_string()),
+        );
+        cache
+            .framework
+            .inject_concept_with_metadata(key, vector, metadata)
+            .await
+            .expect("inject malformed entry");
+
+        let error = cache
+            .query_url_strict(url)
+            .await
+            .expect_err("malformed entry must error");
+        assert!(error.to_string().contains("malformed entry"), "{error}");
+        // Ordinary resolution keeps its lenient miss behavior.
+        assert!(cache.query_url(url).await.expect("lenient query").is_none());
+        // A missing entry is still a miss, not an error.
+        assert!(
+            cache
+                .query_url_strict("https://example.org/other")
+                .await
+                .expect("missing entry")
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
     async fn test_embedding_cache() {
         let temp_dir = tempfile::tempdir().unwrap();
         let mut config = Config::default();
