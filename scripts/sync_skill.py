@@ -56,6 +56,7 @@ MAINTENANCE_ONLY = {
     "generate_changelog.py",
     "monitor_providers.py",
     "release_derive.py",
+    "release_preflight.py",
     "sync_skill.py",
     "sync_versions.py",
     "validate_docs.py",
