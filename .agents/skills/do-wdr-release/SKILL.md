@@ -87,11 +87,15 @@ git push origin main --tags
 
 The tag push triggers `.github/workflows/release.yml` which:
 
-- Runs Python and Rust test suites
-- Builds binaries for Linux, macOS, and Windows
-- Generates build attestations
+- Resolves the tag once and validates it: `vX.Y.Z` grammar, the tag's commit,
+  `pyproject.toml` version and the `sync_versions.py` check. A missing,
+  malformed or mismatched tag fails before any test or build runs
+- Runs Python and Rust test suites on that same commit
+- Builds binaries for Linux, macOS, and Windows with the checked-in lockfile
+- Smoke-tests each staged binary's `--version` before generating build attestations
 - Extracts changelog section from `CHANGELOG.md`
-- Creates GitHub release with binaries and install instructions
+- Re-checks that the tag still points at the built commit, then creates the
+  GitHub release with binaries and install instructions
 
 Monitor progress: `gh run list --workflow=release.yml`
 

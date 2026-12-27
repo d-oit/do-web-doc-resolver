@@ -22,16 +22,51 @@ env:
   GIT_CONFIG_VALUE_0: main
 
 jobs:
+  resolve-version:
+    name: Resolve Release Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.preflight.outputs.tag }}
+      version: ${{ steps.preflight.outputs.version }}
+      # Named `revision` because CodeQL's cache-poisoning heuristic treats a
+      # checkout ref field containing "sha" as an untrusted PR head commit.
+      revision: ${{ steps.preflight.outputs.sha }}
+    steps:
+      - name: Checkout the requested tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: >-
+            ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          fetch-depth: 0
+
+      - name: Validate tag, manifest versions and lockfile
+        id: preflight
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release_preflight.py resolve \
+            --tag "$RELEASE_TAG" \
+            --event-name "$EVENT_NAME" \
+            --event-sha "$EVENT_SHA" \
+            --github-output "$GITHUB_OUTPUT"
+
   python-test:
     name: Python Test
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    needs: [resolve-version]
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: "refs/tags/${{ inputs.tag || github.ref_name }}"
+          ref: ${{ needs.resolve-version.outputs.revision }}
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -49,12 +84,13 @@ jobs:
     name: Rust CLI Test
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    needs: [resolve-version]
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: "refs/tags/${{ inputs.tag || github.ref_name }}"
+          ref: ${{ needs.resolve-version.outputs.revision }}
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
@@ -80,7 +116,7 @@ jobs:
     name: Build ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
-    needs: [python-test, rust-test]
+    needs: [resolve-version, python-test, rust-test]
     permissions:
       contents: read
       id-token: write
@@ -104,7 +140,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: "refs/tags/${{ inputs.tag || github.ref_name }}"
+          ref: ${{ needs.resolve-version.outputs.revision }}
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
@@ -117,13 +153,28 @@ jobs:
           workspaces: cli
 
       - name: Build release
-        run: cd cli && cargo build --release
+        run: cd cli && cargo build --release --locked
 
       - name: Stage asset
         shell: bash
         run: |
           mkdir -p dist
           cp "cli/target/release/${{ matrix.binary }}" "dist/${{ matrix.asset_name }}"
+
+      - name: Smoke-test the staged executable
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.resolve-version.outputs.version }}
+        run: |
+          set -euo pipefail
+          staged="dist/${{ matrix.asset_name }}"
+          reported="$("./${staged}" --version | tr -d '\r')"
+          actual="${reported##* }"
+          if [ "$actual" != "$RELEASE_VERSION" ]; then
+            echo "${staged} reports '${reported}', expected ${RELEASE_VERSION}" >&2
+            exit 1
+          fi
+          echo "${staged} reports ${actual}"
 
       - name: Generate build attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -142,29 +193,15 @@ jobs:
     name: Create GitHub Release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    needs: [build-binaries]
+    needs: [resolve-version, build-binaries]
     permissions:
       contents: write
     steps:
-      - name: Checkout
+      - name: Checkout the tagged commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: "refs/tags/${{ inputs.tag || github.ref_name }}"
+          ref: ${{ needs.resolve-version.outputs.revision }}
           fetch-depth: 0
-
-      - name: Extract version from tag
-        id: version
-        env:
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          case "$RELEASE_TAG" in
-            v*.*.*) ;;
-            *)
-              echo "release tag must look like vX.Y.Z (got '$RELEASE_TAG')" >&2
-              exit 1
-              ;;
-          esac
-          echo "VERSION=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Download release assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -176,11 +213,11 @@ jobs:
         run: ls -la dist
 
       - name: Extract changelog section
-        id: changelog
+        env:
+          RELEASE_TAG: ${{ needs.resolve-version.outputs.tag }}
         run: |
           {
-            VERSION="${{ steps.version.outputs.VERSION }}"
-            VERSION="${VERSION#v}"
+            VERSION="${RELEASE_TAG#v}"
             awk -v ver="$VERSION" '
               $0 ~ "^## \\[" ver "\\]" { found=1; next }
               found && /^## \[/ { exit }
@@ -191,7 +228,7 @@ jobs:
             echo "### Install"
             echo '```bash'
             DOWNLOAD_URL="https://github.com/d-oit/do-web-doc-resolver/releases/download"
-            echo "curl -L $DOWNLOAD_URL/${{ steps.version.outputs.VERSION }}/do-wdr-linux-x86_64 -o do-wdr"
+            echo "curl -L $DOWNLOAD_URL/$RELEASE_TAG/do-wdr-linux-x86_64 -o do-wdr"
             echo "chmod +x do-wdr"
             echo '```'
             echo ""
@@ -201,11 +238,21 @@ jobs:
             echo "- \`do-wdr-windows-x86_64.exe\` — Windows x86_64"
           } >> /tmp/release_body.md
 
+      - name: Confirm the tag still points at the built commit
+        env:
+          RELEASE_TAG: ${{ needs.resolve-version.outputs.tag }}
+          BUILT_SHA: ${{ needs.resolve-version.outputs.revision }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release_preflight.py verify \
+            --tag "$RELEASE_TAG" \
+            --expect-sha "$BUILT_SHA"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
-          tag_name: ${{ steps.version.outputs.VERSION }}
-          name: Release ${{ steps.version.outputs.VERSION }}
+          tag_name: ${{ needs.resolve-version.outputs.tag }}
+          name: Release ${{ needs.resolve-version.outputs.tag }}
           body_path: /tmp/release_body.md
           generate_release_notes: true
           make_latest: true

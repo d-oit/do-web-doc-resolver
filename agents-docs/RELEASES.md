@@ -119,8 +119,45 @@ Generate a changelog for a specific version:
 2. Run the release script for the desired version bump.
 3. Push tags: `git push --tags`
 4. The GitHub Actions `release.yml` workflow will:
-   - Build binaries for Linux, macOS, and Windows.
+   - Resolve the requested tag once and validate it (see below).
+   - Build binaries for Linux, macOS, and Windows from that one commit.
    - Create a GitHub Release with the generated changelog and assets.
+
+## Tag Preflight
+
+`release.yml` starts with the `resolve-version` job, which runs
+`scripts/release_preflight.py resolve`. It is the only job that checks out a
+tag; everything after it checks out the peeled commit SHA it emitted, so no job
+can build a different tree than the one that was validated.
+
+The preflight fails the run, before the build matrix starts, when:
+
+- the tag does not exist on the remote (a manual dispatch naming a missing tag),
+- the tag does not match the documented `vX.Y.Z` grammar,
+- the tag's commit is not the checked-out `HEAD` (manifests would be read from
+  the wrong tree), or the tree has uncommitted changes,
+- `pyproject.toml` on that commit declares a different version than the tag,
+  even when all four manifests are in sync with each other,
+- `scripts/sync_versions.py` reports drift between the manifests.
+
+Each platform build uses `cargo build --release --locked` and runs the staged
+executable's `--version` before the artifact is attested, so a binary whose
+version disagrees with the tag never reaches the release. The `release` job
+re-reads the remote tag immediately before publishing: if the tag was moved or
+force-pushed while the matrix was building, the run refuses to publish assets
+built from a commit the tag no longer names.
+
+Recover by fixing the tag or the tree, never by skipping the check:
+
+- Manifests out of sync, or the tag names a version the tree does not carry:
+  sync the manifests, commit, and tag the new commit.
+- Tag on the wrong commit: delete it, recreate it on the intended commit with
+  `git tag -a vX.Y.Z -m "Release vX.Y.Z" <commit>`, and push it again.
+
+```bash
+python scripts/sync_versions.py      # must exit 0 on the tagged commit
+python3 scripts/release_preflight.py resolve --tag vX.Y.Z   # reproduce locally
+```
 
 ## Version Regression Guard
 
