@@ -72,9 +72,13 @@ jobs:
 
       - name: Install pinned do-harness
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/d-o-hub/do-harness/${DO_HARNESS_VERSION}/scripts/install.sh" \
-            | sh -s -- --version "${DO_HARNESS_VERSION}"
+          set -euo pipefail
+          curl -fsSL --retry 3 --retry-delay 2 \
+            "https://raw.githubusercontent.com/d-o-hub/do-harness/${DO_HARNESS_VERSION}/scripts/install.sh" \
+            -o /tmp/install-do-harness.sh
+          sh /tmp/install-do-harness.sh --version "${DO_HARNESS_VERSION}"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/do-harness" version
 
       - name: Initialize harness state
         run: do-harness init-db

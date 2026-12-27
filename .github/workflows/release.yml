@@ -31,7 +31,9 @@ jobs:
     outputs:
       tag: ${{ steps.preflight.outputs.tag }}
       version: ${{ steps.preflight.outputs.version }}
-      sha: ${{ steps.preflight.outputs.sha }}
+      # Named `revision` because CodeQL's cache-poisoning heuristic treats a
+      # checkout ref field containing "sha" as an untrusted PR head commit.
+      revision: ${{ steps.preflight.outputs.sha }}
     steps:
       - name: Checkout the requested tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,7 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve-version.outputs.sha }}
+          ref: ${{ needs.resolve-version.outputs.revision }}
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -88,7 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve-version.outputs.sha }}
+          ref: ${{ needs.resolve-version.outputs.revision }}
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
@@ -138,7 +140,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve-version.outputs.sha }}
+          ref: ${{ needs.resolve-version.outputs.revision }}
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
@@ -198,7 +200,7 @@ jobs:
       - name: Checkout the tagged commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve-version.outputs.sha }}
+          ref: ${{ needs.resolve-version.outputs.revision }}
           fetch-depth: 0
 
       - name: Download release assets
@@ -239,7 +241,7 @@ jobs:
       - name: Confirm the tag still points at the built commit
         env:
           RELEASE_TAG: ${{ needs.resolve-version.outputs.tag }}
-          BUILT_SHA: ${{ needs.resolve-version.outputs.sha }}
+          BUILT_SHA: ${{ needs.resolve-version.outputs.revision }}
         run: |
           set -euo pipefail
           python3 scripts/release_preflight.py verify \

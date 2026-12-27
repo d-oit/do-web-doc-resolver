@@ -19,7 +19,7 @@ GH_RELEASE = "softprops/action-gh-release@"
 ATTEST = "actions/attest-build-provenance@"
 PREFLIGHT = "scripts/release_preflight.py"
 RESOLVE_JOB = "resolve-version"
-SHA_REF = "${{ needs.resolve-version.outputs.sha }}"
+SHA_REF = "${{ needs.resolve-version.outputs.revision }}"
 TAG_REF = "${{ needs.resolve-version.outputs.tag }}"
 PUBLISHED_ASSETS = [
     "dist/do-wdr-linux-x86_64",
@@ -66,7 +66,7 @@ def test_resolution_job_gates_the_test_and_build_jobs():
         needs = JOBS[job].get("needs") or []
         assert RESOLVE_JOB in needs, f"{job} must wait for {RESOLVE_JOB}"
     outputs = JOBS[RESOLVE_JOB].get("outputs") or {}
-    assert {"tag", "version", "sha"} <= set(outputs)
+    assert {"tag", "version", "revision"} <= set(outputs)
 
 
 def test_only_the_resolution_job_checks_out_a_tag():
