@@ -12,6 +12,7 @@
   },
   "ignores": [
     ".agents/skills/*/references/**",
+    ".agents/skills/*/reference/**",
     ".opencode/**",
     ".claude/**",
     ".blackbox/**",
