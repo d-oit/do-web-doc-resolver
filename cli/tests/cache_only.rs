@@ -18,6 +18,11 @@ mod with_cache_feature {
     const BIN: &str = env!("CARGO_BIN_EXE_do-wdr");
     const URL: &str = "https://example.org/docs/page";
 
+    fn json_stdout(output: &Output) -> serde_json::Value {
+        serde_json::from_str(&String::from_utf8_lossy(&output.stdout))
+            .unwrap_or_else(|e| panic!("parseable JSON on stdout: {e}"))
+    }
+
     async fn seed_cache(cache_dir: &Path, url: &str, content: &str) {
         let mut config = Config::default();
         config.semantic_cache.enabled = true;
@@ -98,6 +103,8 @@ mod with_cache_feature {
         assert_eq!(payload["source"], "jina");
         assert_eq!(payload["url"], URL);
         assert_eq!(payload["content"], "First section\nSecond section");
+        assert!(payload.get("error").is_none(), "payload: {payload}");
+        assert!(payload.get("error_code").is_none(), "payload: {payload}");
         assert_eq!(payload["metrics"]["cache_hit"], true);
         assert_eq!(
             payload["metrics"]["provider_metrics"],
@@ -174,13 +181,13 @@ mod with_cache_feature {
         assert!(!output.status.success());
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("cache-only miss"), "stderr: {stderr}");
-        let payload: serde_json::Value =
-            serde_json::from_str(&String::from_utf8_lossy(&output.stdout)).expect("json error");
+        assert!(!stderr.contains("Pre-warming cache"), "stderr: {stderr}");
+        let payload = json_stdout(&output);
+        assert_eq!(payload["error_code"], "cache_miss", "payload: {payload}");
         assert!(
             payload["error"]
                 .as_str()
-                .unwrap_or_default()
-                .contains("cache-only miss"),
+                .is_some_and(|message| !message.is_empty()),
             "payload: {payload}"
         );
     }
@@ -217,6 +224,60 @@ mod with_cache_feature {
             stderr.contains("cannot open the semantic cache"),
             "stderr: {stderr}"
         );
+
+        let disabled_json = run(
+            &["resolve", URL, "--cache-only", "--json"],
+            dir.path(),
+            &[("DO_WDR_SEMANTIC_CACHE__ENABLED", "false")],
+        );
+        assert!(!disabled_json.status.success());
+        let payload = json_stdout(&disabled_json);
+        assert_eq!(
+            payload["error_code"], "cache_disabled",
+            "payload: {payload}"
+        );
+        assert!(payload["error"].as_str().is_some_and(|m| !m.is_empty()));
+
+        let unusable_json = run(
+            &["resolve", URL, "--cache-only", "--json"],
+            dir.path(),
+            &[(
+                "DO_WDR_SEMANTIC_CACHE__PATH",
+                blocker.to_str().expect("utf8 blocker path"),
+            )],
+        );
+        assert!(!unusable_json.status.success());
+        let payload = json_stdout(&unusable_json);
+        assert_eq!(
+            payload["error_code"], "cache_unavailable",
+            "payload: {payload}"
+        );
+        assert!(payload["error"].as_str().is_some_and(|m| !m.is_empty()));
+    }
+
+    #[test]
+    fn cache_only_json_reports_invalid_and_blocked_url_codes() {
+        let dir = TempDir::new().expect("temp dir");
+
+        let invalid = run(
+            &["resolve", "free text query", "--cache-only", "--json"],
+            dir.path(),
+            &[],
+        );
+        assert!(!invalid.status.success());
+        let payload = json_stdout(&invalid);
+        assert_eq!(payload["error_code"], "invalid_url", "payload: {payload}");
+        assert!(payload["error"].as_str().is_some_and(|m| !m.is_empty()));
+
+        let blocked = run(
+            &["resolve", "http://localhost/page", "--cache-only", "--json"],
+            dir.path(),
+            &[],
+        );
+        assert!(!blocked.status.success());
+        let payload = json_stdout(&blocked);
+        assert_eq!(payload["error_code"], "blocked_url", "payload: {payload}");
+        assert!(payload["error"].as_str().is_some_and(|m| !m.is_empty()));
     }
 
     #[test]
@@ -284,13 +345,44 @@ mod with_cache_feature {
 mod without_cache_feature {
     use do_wdr_lib::cache_only::{CacheOnlyError, resolve_cached_url};
     use do_wdr_lib::config::Config;
+    use std::process::Command;
+
+    const BIN: &str = env!("CARGO_BIN_EXE_do-wdr");
+    const URL: &str = "https://example.org/docs/page";
 
     #[tokio::test]
     async fn cache_only_reports_unsupported_build() {
         let config = Config::default();
-        let result = resolve_cached_url("https://example.org/docs/page", &config).await;
+        let result = resolve_cached_url(URL, &config).await;
         assert!(matches!(result, Err(CacheOnlyError::Unsupported)));
-        let message = result.expect_err("unsupported").to_string();
+        let error = result.expect_err("unsupported");
+        assert_eq!(error.code(), "cache_unsupported");
+        let message = error.to_string();
         assert!(message.contains("semantic-cache feature"), "{message}");
+    }
+
+    #[test]
+    fn cache_only_cli_json_reports_unsupported_code() {
+        let dir = tempfile::TempDir::new().expect("temp dir");
+        let output = Command::new(BIN)
+            .args(["resolve", URL, "--cache-only", "--json"])
+            .current_dir(dir.path())
+            .env_remove("DO_WDR_CONFIG")
+            .env("DO_WDR_LOG_LEVEL", "info")
+            .output()
+            .expect("run do-wdr");
+        assert!(!output.status.success());
+        let payload: serde_json::Value =
+            serde_json::from_slice(&output.stdout).expect("json error on stdout");
+        assert_eq!(
+            payload["error_code"], "cache_unsupported",
+            "payload: {payload}"
+        );
+        assert!(
+            payload["error"].as_str().is_some_and(|m| !m.is_empty()),
+            "payload: {payload}"
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.contains("Pre-warming cache"), "stderr: {stderr}");
     }
 }
