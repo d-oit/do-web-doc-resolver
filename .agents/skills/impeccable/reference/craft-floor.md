@@ -4,7 +4,7 @@ Load this after direction is settled; build without announcing it. A pinned brie
 
 ## Verify
 
-Check these together in each batched look at the render (web: `.agents/skills/impeccable/scripts/impeccable shot <page or url>`). When the app cannot run, start with committed visual-regression goldens or screenshot fixtures; verify target and freshness against current tokens, CSS, components, or assets, resolve conflicts, and compare theme/variant captures.
+Check these together in each batched look at the render (web: `.claude/skills/impeccable/scripts/impeccable shot <page or url>`). When the app cannot run, start with committed visual-regression goldens or screenshot fixtures; verify target and freshness against current tokens, CSS, components, or assets, resolve conflicts, and compare theme/variant captures.
 
 - **Contrast:** body/placeholder ≥4.5:1, large text ≥3:1. On colored surfaces, tint secondary text from that hue or foreground; never gray.
 - **Depth:** shadows carry an offset and soft blur; zero-offset colored halos are decoration.
@@ -36,16 +36,10 @@ Surface habits:
 - Hard offset shadows (`box-shadow: 4px 4px 0`) outside a genuinely neobrutalist world.
 - Sparklines, progress rings, and soft-shadowed rounded rectangles standing in for content.
 - Monospace as a "technical" costume rather than for code, data, or measurement.
-- System display faces (Impact, Arial Black, platform sans) as an own-world display voice. Source and self-host a matching face (Google: `.agents/skills/impeccable/scripts/impeccable font-fetch <Family>`); closest installed font is a failure.
+- System display faces (Impact, Arial Black, platform sans) as an own-world display voice. Source and self-host a matching face (Google: `.claude/skills/impeccable/scripts/impeccable font-fetch <Family>`); closest installed font is a failure.
 - Unicode glyphs or emoji standing in for icons. Draw icons from a real library or authored SVG in one consistent stroke and weight.
 - Geometric masks (circle, polygon, radial-gradient cutout) approximating an organic photographic contour; derive an alpha matte or produce a cut-out asset.
 - Loaded symbols as ornament (ban): emblems tied to militarism, supremacy, or hate movements (e.g. Rising Sun rays, Confederate battle flag, Nazi-era insignia or stylised variants); reach for neutral forms instead. Factual documentation stays as is.
 - Light or dark picked by category instead of the physical use scene (who, where, ambient light).
-
-- Tracking stops at -0.04em (-0.02 to -0.03em usually reads better).
-- Declare elevation once: border or shadow (no 1px border under a wide soft shadow). Card radii 12-16px; pills for small controls.
-- Real illustration or none. No sketch-style SVG scenes, `loose-sketch`/`doodle` classes, or `feTurbulence` grain. Crisp geometric vector shapes, diagrams, animated linework, and shaders stay allowed; shaded, perspectived, or figure-bearing illustrations are pictures, not geometry.
-- Backgrounds are surfaces textured only from the subject's world; `repeating-linear-gradient` stripes and two-axis grids need an actual canvas, map, blueprint, or measuring tool under them.
-- Claims and configuration come from supplied truth; label illustrative values honestly. Naming a concept and then ironizing it is not a claim.
 
 The floor holds mechanics, not direction. With every check green, spend the page on the committed world; when torn between refined and committed, commit.

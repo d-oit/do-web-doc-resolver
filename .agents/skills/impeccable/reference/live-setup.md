@@ -41,7 +41,7 @@ Every boot scans common page roots (`public/`, `src/`, `app/`, `pages/`) for unc
 Keep every CSP allowance development-only; never alter a deployed production CSP for localhost (see [live.md](live.md) for production inspection). Skip this section when `config.cspChecked === true`.
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable detect-csp
+.claude/skills/impeccable/scripts/impeccable detect-csp
 ```
 
 Output `{ shape, signals }` names the patch mechanism:

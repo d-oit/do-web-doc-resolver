@@ -10,14 +10,14 @@ Read DESIGN.md, representative tokens, shared components, patterns, and neighbor
 
 ## 2. Gather the evidence
 
-Use the feature yourself at its representative sizes: desktop and mobile on the web (`.agents/skills/impeccable/scripts/impeccable shot <page or url>` captures both), or shipped device classes on native platforms per the platform reference. Check functional completeness, quality bar, time and scope constraints, and real states, content lengths, roles, and input methods.
+Use the feature yourself at its representative sizes: desktop and mobile on the web (`.claude/skills/impeccable/scripts/impeccable shot <page or url>` captures both), or shipped device classes on native platforms per the platform reference. Check functional completeness, quality bar, time and scope constraints, and real states, content lengths, roles, and input methods.
 
-When `impeccable context` printed `INSTRUMENTS`, run `.agents/skills/impeccable/scripts/impeccable measure align <target>` (pass `--selector <scope>` when polishing a named section or component, and ignore any finding outside scope). If it reports no in-scope findings, skip `--view guides` and do not rerun `measure align`. Only when real in-scope findings appear, run `.agents/skills/impeccable/scripts/impeccable shot <target> --view guides` to inspect them, fix them within scope, and rerun `measure align` once to confirm they clear.
+When `impeccable context` printed `INSTRUMENTS`, run `.claude/skills/impeccable/scripts/impeccable measure align <target>` (pass `--selector <scope>` when polishing a named section or component, and ignore any finding outside scope). If it reports no in-scope findings, skip `--view guides` and do not rerun `measure align`. Only when real in-scope findings appear, run `.claude/skills/impeccable/scripts/impeccable shot <target> --view guides` to inspect them, fix them within scope, and rerun `measure align` once to confirm they clear.
 
 If a prior critique exists, read it as one input:
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable critique-storage latest '<resolved target>' --json
+.claude/skills/impeccable/scripts/impeccable critique-storage latest '<resolved target>' --json
 ```
 
 Exit 0 returns JSON with the latest snapshot's `body` and exact `snapshot_file` identity; retain `snapshot_file` until the end of the pass. For a local file target, the helper compares the file's exact current content fingerprint against the critique snapshot. Unchanged staged, unstaged, or untracked content remains current; any byte change, deletion, or replacement with a non-file closes the backlog while preserving trend history and exits 2. URL targets stay current until closed. When current, fold relevant P0 and P1 findings from `body` into your pass and name the snapshot read. Exit 2 means none exists or the target changed; run an independent pass either way.
@@ -40,10 +40,10 @@ Walk the complete path again with mouse, keyboard, and touch across all supporte
 
 Follow the quality guidance from `impeccable context` and active hooks, then run relevant QA commands; never add a second detector pass when a hook is active. Fix real defects, document only narrow intentional exceptions, and finish with a clean source diff free of accidental churn or temporary artifacts.
 
-When this pass clears every Priority Issue taken from a snapshot, close that snapshot:
+When this pass clears a snapshot's P0 and P1 findings (older ones: Priority Issues), close it:
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable critique-storage close '<resolved target>' '<snapshot_file returned by latest>'
+.claude/skills/impeccable/scripts/impeccable critique-storage close '<resolved target>' '<snapshot_file returned by latest>'
 ```
 
-This closes only the snapshot this pass processed; if a newer critique landed meanwhile, its backlog stays live. Never close when no snapshot was read, `snapshot_file` was not retained, or Priority Issues remain.
+This closes only the snapshot this pass processed; if a newer critique landed meanwhile, its backlog stays live. Never close when no snapshot was read, `snapshot_file` was not retained, or any of them remain.
