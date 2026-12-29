@@ -46,16 +46,19 @@ Inspect touched files for syntax damage and leftover runtime markers. Run `node 
 Return only JSON. No markdown, no prose, no command transcript.
 
 Every entry applied:
+
 ```json
 {"status":"done","appliedEntryIds":["entry-id"],"failed":[],"files":["src/App.jsx"],"notes":[]}
 ```
 
 Some entries applied:
+
 ```json
 {"status":"partial","appliedEntryIds":["entry-id"],"failed":[{"entryId":"other-entry","reason":"originalText not found","candidates":[{"file":"src/App.jsx","line":42}]}],"files":["src/App.jsx"],"notes":[]}
 ```
 
 No entries applied:
+
 ```json
 {"status":"error","appliedEntryIds":[],"failed":[{"entryId":"entry-id","reason":"could not resolve source"}],"files":[],"notes":[],"message":"could not resolve source"}
 ```
