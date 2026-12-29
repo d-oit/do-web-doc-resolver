@@ -157,6 +157,51 @@ runtimes do not have these flags.
 disabled or unreadable cache, or a non-URL input. `--skip-cache` still fetches
 the requested input normally.
 
+With `--json`, a failed `--cache-only` run adds a stable `error_code` field.
+Scripts can branch on it without reading the `error` message:
+
+| `error_code` | Meaning |
+|---|---|
+| `cache_miss` | No cached entry exists for the exact URL. |
+| `cache_disabled` | The semantic cache is turned off in configuration. |
+| `cache_unavailable` | The cache directory or database could not be opened. |
+| `cache_read_failed` | The cache lookup itself failed. |
+| `cache_unsupported` | The binary was built without the `semantic-cache` feature. |
+| `invalid_url` | The input is not an http(s) URL. |
+| `blocked_url` | The SSRF guard blocks the URL. |
+
+Successful JSON output and non-cache-only errors do not include `error_code`.
+The exit status stays nonzero for every failure. Only `cache_miss` can be
+retried later; all other codes need operator action.
+
+Offline queue example: add only real cache misses to the fetch queue, and stop
+on every other failure.
+
+```bash
+#!/usr/bin/env bash
+# Queue only URLs that missed the local cache; report all other failures.
+url="$1"
+out=$(mktemp)
+if do-wdr resolve "$url" --cache-only --json >"$out"; then
+  cat "$out"
+  rm -f "$out"
+  exit 0
+fi
+case "$(jq -r '.error_code // empty' "$out")" in
+  cache_miss)
+    printf '%s\n' "$url" >> offline-queue.txt
+    rm -f "$out"
+    exit 0
+    ;;
+  *)
+    printf 'operator action needed: %s\n' "$url" >&2
+    cat "$out" >&2
+    rm -f "$out"
+    exit 1
+    ;;
+esac
+```
+
 ### Web UI
 
 ```bash

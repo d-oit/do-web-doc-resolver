@@ -17,6 +17,10 @@ pub struct JsonOutput<'a> {
     /// so success payloads stay byte-compatible with earlier versions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<&'a str>,
+    /// Stable machine-readable failure code. Set only for cache-only JSON
+    /// failures. Skipped when absent so other payloads stay unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<&'a str>,
 }
 
 impl<'a> JsonOutput<'a> {
@@ -29,6 +33,7 @@ impl<'a> JsonOutput<'a> {
             score: result.score,
             metrics: result.metrics.as_ref(),
             error: None,
+            error_code: None,
         }
     }
 
@@ -42,6 +47,15 @@ impl<'a> JsonOutput<'a> {
             score: 0.0,
             metrics: None,
             error: Some(msg),
+            error_code: None,
+        }
+    }
+
+    /// Create cache-only error output with a stable `error_code`.
+    pub fn error_with_code(msg: &'a str, code: &'a str) -> Self {
+        Self {
+            error_code: Some(code),
+            ..Self::error(msg)
         }
     }
 
@@ -194,5 +208,13 @@ mod tests {
     fn test_json_output_error() {
         let json = JsonOutput::error("Test error");
         assert_eq!(json.source, "none");
+        assert!(json.error_code.is_none());
+    }
+
+    #[test]
+    fn test_json_output_error_with_code() {
+        let json = JsonOutput::error_with_code("cache-only miss", "cache_miss");
+        assert_eq!(json.error, Some("cache-only miss"));
+        assert_eq!(json.error_code, Some("cache_miss"));
     }
 }
