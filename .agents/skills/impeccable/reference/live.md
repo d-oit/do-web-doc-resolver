@@ -2,9 +2,9 @@ Interactive live variant mode: select elements in the browser, pick a design act
 
 ## Prerequisites
 
-Requires a local checkout with an HMR dev server or a static HTML file. Probe a busy default port before starting another server. Production sites are unsupported: inspect them with `.agents/skills/impeccable/scripts/impeccable detect <url>` or the browser extension, and never weaken production CSP or browser security.
+Requires a local checkout with an HMR dev server or a static HTML file. Probe a busy default port before starting another server. Production sites are unsupported: inspect them with `.claude/skills/impeccable/scripts/impeccable detect <url>` or the browser extension, and never weaken production CSP or browser security.
 
-Codex: run live helper commands, the app dev server, and any dependency-installing setup with `sandbox_permissions: "require_escalated"` from the start; live mode depends on localhost and package-manager network access that the sandbox blocks.
+If context printed PLAN: pro or PLAN: team, run `.claude/skills/impeccable/scripts/impeccable designer --wait` in the background beside the dev server; do what it prints, then rerun it.
 
 ## The contract (read once)
 
@@ -31,7 +31,7 @@ Keep chat minimal: no recaps, tutorials, or pasted docs; report errors in one or
 
 ```
 LOOP:
-  .agents/skills/impeccable/scripts/impeccable live-poll   # default long timeout; no --timeout=
+  .claude/skills/impeccable/scripts/impeccable live-poll   # default long timeout; no --timeout=
   Read JSON; dispatch on "type"
 
   "generate"  → Handle Generate; reply done; LOOP
@@ -52,7 +52,7 @@ On `variant_mount_failed` (`variant`, `url`, `error`), fix the variant files and
 ## Start
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable live --allow-missing-context --dev-url --auto-config
+.claude/skills/impeccable/scripts/impeccable live --allow-missing-context --dev-url --auto-config
 ```
 
 Returns `devUrl`, `pageUrls`, `devCommand`, `pageFiles`, `roots`, `targetPath`, helper `serverPort`/`serverToken`, `contextMissing`, PRODUCT/DESIGN docs, and `surfaceBrief` (never call `impeccable surface-brief`). Missing docs never block Live; offer `init` or `document` afterward.
@@ -62,18 +62,18 @@ Precedence: **DESIGN.md wins on visual decisions; PRODUCT.md wins on durable pro
 Boot config states (load [live-setup.md](live-setup.md) only for `config_missing`, `config_invalid`, `configDrift`, or missing `cspChecked`):
 - `configCreated: true`: default config written for plain `index.html` (no CSP); note `.impeccable/live/config.json` once and continue.
 - `config_invalid` (`message`, `path`): repair only the named field at `path` via [live-setup.md](live-setup.md), keeping other fields, then re-boot.
-- `config_missing` (`path`): if `.agents/skills/impeccable/scripts/impeccable detect-csp` returns `shape: null` in a static HTML folder, write `{"files":["<page>.html"],"insertBefore":"</body>","commentSyntax":"html","cspChecked":true}` at `path` and re-boot; else follow [live-setup.md](live-setup.md).
+- `config_missing` (`path`): if `.claude/skills/impeccable/scripts/impeccable detect-csp` returns `shape: null` in a static HTML folder, write `{"files":["<page>.html"],"insertBefore":"</body>","commentSyntax":"html","cspChecked":true}` at `path` and re-boot; else follow [live-setup.md](live-setup.md).
 - Non-null `configDrift`: list uncovered HTML files once and suggest adding them or a glob; never auto-edit.
-- `no_page`: tell the user Live has no page yet and offer `$impeccable craft <what they want>`; never create a page unasked.
+- `no_page`: tell the user Live has no page yet and offer `/impeccable craft <what they want>`; never create a page unasked.
 
 ## Recovery commands
 
 `.impeccable/live/sessions/` is canonical state:
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable live-status
-.agents/skills/impeccable/scripts/impeccable live-resume --id SESSION_ID
-.agents/skills/impeccable/scripts/impeccable live-complete --id SESSION_ID
+.claude/skills/impeccable/scripts/impeccable live-status
+.claude/skills/impeccable/scripts/impeccable live-resume --id SESSION_ID
+.claude/skills/impeccable/scripts/impeccable live-complete --id SESSION_ID
 ```
 
 After a helper restart, start `impeccable live-server` and poll; startup requeues unacknowledged events, so never ask the user to click Go again unless `live-resume` reports no active session.
@@ -87,7 +87,7 @@ After a helper restart, start `impeccable live-server` and poll; startup requeue
 Read `screenshotPath` if present and reuse `event.scaffold`; otherwise run:
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable live-insert --id EVENT_ID --count EVENT_COUNT --position after \
+.claude/skills/impeccable/scripts/impeccable live-insert --id EVENT_ID --count EVENT_COUNT --position after \
   --element-id 'ANCHOR_ID' --classes 'class1,class2' --tag 'section' --text 'ANCHOR_TEXT'
 ```
 
@@ -106,13 +106,13 @@ Comments bind via element-local `{x, y}` to the child underneath and stay indepe
 Reuse `event.scaffold` when present and skip `live-wrap`. If `event.scaffoldAttempted` has `scaffoldError`, run:
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable live-wrap --id EVENT_ID --count EVENT_COUNT --element-id 'ELEMENT_ID' --classes 'class1,class2' --tag 'div' --text 'TEXT_SNIPPET'
+.claude/skills/impeccable/scripts/impeccable live-wrap --id EVENT_ID --count EVENT_COUNT --element-id 'ELEMENT_ID' --classes 'class1,class2' --tag 'div' --text 'TEXT_SNIPPET'
 ```
 
 Keep flags separate (never collapse into `--query`), pass `--text` (first ~80 chars of `textContent`) every call, and add `--file PATH` when `pageUrl` implies it. For a bare element with no id or classes, omit both:
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable live-wrap --id EVENT_ID --count EVENT_COUNT --tag 'h1' --text 'TEXT_SNIPPET'
+.claude/skills/impeccable/scripts/impeccable live-wrap --id EVENT_ID --count EVENT_COUNT --tag 'h1' --text 'TEXT_SNIPPET'
 ```
 
 Multiple matches or `reason: "shared_line"` exit `element_ambiguous` (`fallback: "agent-driven"`): follow **Handle fallback**.
@@ -187,7 +187,7 @@ Kinds: `range` (`--p-<id>`, `min`/`max`/`step`/`default`/`label`, `var(--p-<id>,
 ### 8. Signal done
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable live-poll --reply EVENT_ID done --file RELATIVE_PATH
+.claude/skills/impeccable/scripts/impeccable live-poll --reply EVENT_ID done --file RELATIVE_PATH
 ```
 
 `RELATIVE_PATH` is project-root relative; poll immediately. On failure after GENERATING starts, reset the bar with `--reply EVENT_ID error 'Short reason'`; never use `live-accept --discard` to abort.
@@ -229,7 +229,7 @@ Event: `{id, _acceptResult, _completionAck}`. Poll restored the original; poll a
 
 ## Handle `steer`
 
-Event: `{id, message, pageUrl}`: page-level Steer message. Inspect files, make edits or reply in prose, send `.agents/skills/impeccable/scripts/impeccable live-poll --reply EVENT_ID steer_done ['Optional short toast']` (or `--reply EVENT_ID error 'Short reason'`), and poll immediately.
+Event: `{id, message, pageUrl}`: page-level Steer message. Inspect files, make edits or reply in prose, send `.claude/skills/impeccable/scripts/impeccable live-poll --reply EVENT_ID steer_done ['Optional short toast']` (or `--reply EVENT_ID error 'Short reason'`), and poll immediately.
 
 ## Handle `prefetch`
 
@@ -245,7 +245,7 @@ When native subagents are available, delegate source edits to `impeccable_manual
 
 If `repair` is present, validation failed. Fix the current source and return the same JSON result; do not roll files back yourself. The browser will ask the user before any rollback.
 
-Reply once with `.agents/skills/impeccable/scripts/impeccable live-poll --reply EVENT_ID done --data '{"status":"done","appliedEntryIds":["8hexid"],"failed":[],"files":["src/page.html"],"notes":[]}'` (writing an apostrophe inside the JSON as `\u0027`; on Windows / `impeccable.cmd`, write the JSON to a file and pass `--data-file <path>`; use `"status":"partial"` / `"error"` with `failed[]` when not every entry applied), then poll again. Never omit event id or use `--reply done --file ...`.
+Reply once with `.claude/skills/impeccable/scripts/impeccable live-poll --reply EVENT_ID done --data '{"status":"done","appliedEntryIds":["8hexid"],"failed":[],"files":["src/page.html"],"notes":[]}'` (writing an apostrophe inside the JSON as `\u0027`; on Windows / `impeccable.cmd`, write the JSON to a file and pass `--data-file <path>`; use `"status":"partial"` / `"error"` with `failed[]` when not every entry applied), then poll again. Never omit event id or use `--reply done --file ...`.
 
 ## Exit
 
@@ -254,7 +254,7 @@ Live stops when the user says so, closes the tab (`exit` after one minute), or c
 ## Cleanup
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable live-server stop
+.claude/skills/impeccable/scripts/impeccable live-server stop
 ```
 
 `--keep-inject` keeps injection; `.impeccable/live/config.json` persists. Remove leftover `impeccable-variants-start` or `impeccable-carbonize-start` blocks, stop any session-started dev server by PID, and if boot set `MANUAL_DETECTOR_REQUIRED`, run the detector once on accepted files.

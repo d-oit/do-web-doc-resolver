@@ -49,7 +49,7 @@ Frontmatter rules:
 
 Run when `new-work` found an undocumented incumbent system, when a new world's first build finishes, when `DESIGN.md` has drifted, or before a major redesign.
 
-If `DESIGN.md` already exists, **do not silently overwrite it**. Show the user the existing file first. Ask with Codex's structured user-input/question tool when available, or directly in chat if it is not, and wait for the answer before continuing. Offer refresh, overwrite, or merge. The sole exception is the first build on a seeded world, which refreshes automatically without asking.
+If `DESIGN.md` already exists, **do not silently overwrite it**. Show the user the existing file first. Ask with the AskUserQuestion tool and wait for the answer before continuing. Offer refresh, overwrite, or merge. The sole exception is the first build on a seeded world, which refreshes automatically without asking.
 
 A `DESIGN.md` seeded by `impeccable world` carries `world: "<id>"` in frontmatter and `seededFrom` in its sidecar. Preserve both unchanged across refreshes, overwrites, and merges; drop them only when an explicit redesign replaced that world (its direction roll passed `--replace-world`). They are the only provenance keys kept outside the schemas below.
 
@@ -58,7 +58,7 @@ A `DESIGN.md` seeded by `impeccable world` carries `world: "<id>"` in frontmatte
 - **Scan mode (default):** Extract tokens, components, and computed styles from existing code, then confirm qualitative language.
 - **Seed mode:** For pre-implementation projects; ensure PRODUCT.md exists, run new-work's visual-world workshop, and write a directional seed until code exists.
 
-Scan first (Step 1). Offer seed mode only if no tokens, components, or rendered site exist; never switch silently. `$impeccable document --seed` does not authorize replacing coherent incumbent code: offer scan mode or route an explicit redesign through `new-work`.
+Scan first (Step 1). Offer seed mode only if no tokens, components, or rendered site exist; never switch silently. `/impeccable document --seed` does not authorize replacing coherent incumbent code: offer scan mode or route an explicit redesign through `new-work`.
 
 ## Scan mode
 
@@ -129,7 +129,7 @@ The sidecar extends frontmatter with what Stitch's schema cannot hold: tonal ram
 After writing or reviewing `.impeccable/design.json` against the final `DESIGN.md`, stamp its content fingerprint:
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable design-sidecar stamp
+.claude/skills/impeccable/scripts/impeccable design-sidecar stamp
 ```
 
 Pass the same `--target <path>` used for context when documenting a specific workspace. This engine step writes `designMdFingerprint` (SHA-256 of `DESIGN.md` with CRLF normalized to LF); do not compute or invent the digest yourself, run it after the last `DESIGN.md` edit, and never run it merely to dismiss a stale warning without reviewing the sidecar. Seed mode skips both `.impeccable/design.json` and this command.
@@ -188,9 +188,9 @@ For projects with no visual system yet, produce a user-chosen directional scaffo
 
 1. Ensure `PRODUCT.md` exists (complete [init.md](init.md) first if missing). Load [new-work.md](new-work.md), use the user's named first surface (or ask what they want to build first), and run **Create or replace the visual world** and **Commit the world** (skip asking again if `new-work` already completed the workshop this session; structured simulated users receive the same choice). Stop before implementation.
 2. Write minimal frontmatter (`name` and `description` only; skip `.impeccable/design.json`) and lead the body with:
-   `<!-- SEED: established with the user before implementation; re-run $impeccable document once there's code to capture the actual tokens and components. -->`
+   `<!-- SEED: established with the user before implementation; re-run /impeccable document once there's code to capture the actual tokens and components. -->`
 3. Use canonical sections: put the visual world thesis, material character, imagery stance, and motion grammar in **Overview** (keep first-surface composition in its surface brief); mark unresolved colors and fonts `[to be resolved during implementation]`; state **Layout**, **Elevation & Depth**, and **Shapes** as directional invariants; omit **Components**; record confirmed durable guardrails in **Do's and Don'ts**.
-4. Show the seed `DESIGN.md`, note it is a seed, and advise rerunning `$impeccable document` once code exists.
+4. Show the seed `DESIGN.md`, note it is a seed, and advise rerunning `/impeccable document` once code exists.
 
 ## Style guidelines
 
