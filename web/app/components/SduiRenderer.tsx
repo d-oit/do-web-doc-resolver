@@ -7,9 +7,9 @@ import type { SduiChild, SduiNode, SduiPage, SduiRuntime } from "@/lib/sdui/type
 // Registry entries are React components with their own prop shapes; the
 // renderer resolves descriptor props at runtime, so the registry cannot know
 // each component's exact prop type.
-export type SduiComponent = ComponentType<any>;
+export type SduiComponent = ComponentType<never>;
 
-export type SduiComponentRegistry = Record<string, SduiComponent>;
+export type SduiComponentRegistry = Record<string, SduiComponent | undefined>;
 
 interface NodeContext {
   components: SduiComponentRegistry;
@@ -101,11 +101,20 @@ function renderNode(node: SduiNode, context: NodeContext, keyPrefix: string): Re
       props.children = renderChildren(node.children, context, keyPrefix);
     }
     if (node.slots) {
-      for (const [slotName, slotNodes] of Object.entries(node.slots)) {
-        props[slotName] = renderChildren(slotNodes, context, `${keyPrefix}${slotName}-`);
-      }
+      Object.assign(
+        props,
+        Object.fromEntries(
+          Object.entries(node.slots).map(([slotName, slotNodes]) => [
+            slotName,
+            renderChildren(slotNodes, context, `${keyPrefix}${slotName}-`),
+          ])
+        )
+      );
     }
-    return createElement(Component, { key: `${keyPrefix}${node.c}`, ...props });
+    return createElement(
+      Component as ComponentType<Record<string, unknown>>,
+      { key: `${keyPrefix}${node.c}`, ...props }
+    );
   }
 
   return null;
