@@ -1,6 +1,11 @@
+// biome-ignore-all lint/correctness/useQwikValidLexicalScope: Profile combobox handlers are not Qwik $() scopes.
 "use client";
 
 import { useState, useRef, useEffect, KeyboardEvent, useId } from "react";
+import { SduiNodeRenderer, type SduiComponentRegistry } from "@/app/components/SduiRenderer";
+import { BASE_COMPONENTS } from "@/app/components/SduiKit";
+import { PROFILE_COMBOBOX_NODE } from "@/lib/sdui/descriptors/profile-combobox";
+import { toBool } from "@/lib/sdui/helpers";
 
 interface Option {
   id: string;
@@ -15,7 +20,14 @@ interface ProfileComboboxProps {
   options: Option[];
 }
 
-export default function ProfileCombobox({ id: providedId, value, onChange, options }: ProfileComboboxProps) {
+const COMPONENTS: SduiComponentRegistry = BASE_COMPONENTS;
+
+export default function ProfileCombobox({
+  id: providedId,
+  value,
+  onChange,
+  options,
+}: ProfileComboboxProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -53,8 +65,8 @@ export default function ProfileCombobox({ id: providedId, value, onChange, optio
     triggerRef.current?.focus();
   };
 
-  const handleSelect = (id: string) => {
-    onChange(id);
+  const handleSelect = (idValue: string) => {
+    onChange(idValue);
     handleClose();
   };
 
@@ -111,51 +123,51 @@ export default function ProfileCombobox({ id: providedId, value, onChange, optio
     }
   }, [activeIndex, open]);
 
-  return (
-    <div className="relative" ref={containerRef}>
-      <button
-        id={id}
-        ref={triggerRef}
-        onClick={() => (open ? handleClose() : handleOpen())}
-        onKeyDown={handleKeyDown}
-        className="w-full bg-[#141414] border-2 border-border-muted px-3 py-2 text-left flex items-center justify-between text-[12px] min-h-[44px] hover:border-border-strong focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? listboxId : undefined}
-        aria-label="Change search profile"
-        title="Change search profile"
-      >
-        <span>{selectedOption?.label || "Select profile..."}</span>
-        <span className="text-[10px] text-text-dim" aria-hidden="true">{open ? "▲" : "▼"}</span>
-      </button>
+  const projectedOptions = options.map((option, index) => ({
+    ...option,
+    optionId: `${listboxId}-option-${option.id}`,
+    isSelected: option.id === value,
+    isActive: index === activeIndex,
+    className:
+      `w-full px-3 py-2 text-left hover:bg-accent hover:text-background transition-colors flex flex-col focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 focus:bg-accent focus:text-background ` +
+      (option.id === value ? "bg-[#222] text-accent " : "text-foreground ") +
+      (index === activeIndex ? "ring-inset ring-2 ring-accent" : ""),
+  }));
 
-      {open && (
-        <div
-          id={listboxId}
-          ref={listboxRef}
-          className="absolute z-10 w-full mt-1 bg-[#141414] border-2 border-border-muted shadow-xl"
-          role="listbox"
-          aria-label="Search profiles"
-        >
-          {options.map((option, index) => (
-            <button
-              key={option.id}
-              id={`${listboxId}-option-${option.id}`}
-              onClick={() => handleSelect(option.id)}
-              onKeyDown={handleKeyDown}
-              className={`w-full px-3 py-2 text-left hover:bg-accent hover:text-background transition-colors flex flex-col focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 focus:bg-accent focus:text-background ${
-                option.id === value ? "bg-[#222] text-accent" : "text-foreground"
-              } ${index === activeIndex ? "ring-inset ring-2 ring-accent" : ""}`}
-              role="option"
-              aria-selected={option.id === value}
-              tabIndex={-1}
-            >
-              <span className="text-[12px] font-bold">{option.label}</span>
-              {option.description && <div className="text-[10px] text-text-muted">{option.description}</div>}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+  return (
+    <SduiNodeRenderer
+      node={PROFILE_COMBOBOX_NODE}
+      components={COMPONENTS}
+      runtime={{
+        state: {
+          id,
+          listboxId,
+          open,
+          selectedLabel: selectedOption?.label || "Select profile...",
+          options: projectedOptions,
+        },
+        refs: {
+          container: containerRef,
+          trigger: triggerRef,
+          listbox: listboxRef,
+        },
+        helpers: { toBool },
+        actions: {
+          toggle: () => {
+            if (open) {
+              handleClose();
+            } else {
+              handleOpen();
+            }
+          },
+          handleKeyDown: (event: unknown) => {
+            handleKeyDown(event as KeyboardEvent);
+          },
+          selectOption: (optionId: unknown) => {
+            handleSelect(String(optionId));
+          },
+        },
+      }}
+    />
   );
 }
