@@ -13,11 +13,12 @@ export function readPath(scope: Record<string, unknown>, path: string): unknown 
     if (Array.isArray(cursor)) {
       const index = Number(segment);
       if (!Number.isInteger(index)) return undefined;
-      cursor = cursor[index];
+      cursor = cursor.at(index);
     } else if (typeof cursor === "object") {
       const record = cursor as Record<string, unknown>;
-      if (!Object.prototype.hasOwnProperty.call(record, segment)) return undefined;
-      cursor = record[segment];
+      const entry = Object.entries(record).find(([key]) => key === segment);
+      if (!entry) return undefined;
+      cursor = entry[1];
     } else {
       return undefined;
     }
@@ -106,11 +107,9 @@ export function resolveValue(value: unknown, runtime: SduiRuntime): unknown {
       .join("");
   }
 
-  const out: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value)) {
-    out[key] = resolveValue(item, runtime);
-  }
-  return out;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, resolveValue(item, runtime)])
+  );
 }
 
 /** Resolve a props object, dropping undefined entries. */
@@ -119,12 +118,11 @@ export function resolveProps(
   runtime: SduiRuntime
 ): Record<string, unknown> {
   if (!props) return {};
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(props)) {
-    const resolved = resolveValue(value, runtime);
-    if (resolved !== undefined) out[key] = resolved;
-  }
-  return out;
+  return Object.fromEntries(
+    Object.entries(props)
+      .map(([key, value]) => [key, resolveValue(value, runtime)])
+      .filter(([, resolved]) => resolved !== undefined)
+  );
 }
 
 /** Merge a runtime override on top of a base runtime (state, actions, helpers, refs). */
