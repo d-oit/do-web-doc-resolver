@@ -1,3 +1,4 @@
+// biome-ignore-all lint/correctness/useQwikValidLexicalScope: Profile combobox handlers are not Qwik $() scopes.
 "use client";
 
 import { useState, useRef, useEffect, KeyboardEvent, useId } from "react";
@@ -152,9 +153,19 @@ export default function ProfileCombobox({
         },
         helpers: { toBool },
         actions: {
-          toggle: () => (open ? handleClose() : handleOpen()),
-          handleKeyDown: (event: unknown) => handleKeyDown(event as KeyboardEvent),
-          selectOption: (optionId: unknown) => handleSelect(String(optionId)),
+          toggle: () => {
+            if (open) {
+              handleClose();
+            } else {
+              handleOpen();
+            }
+          },
+          handleKeyDown: (event: unknown) => {
+            handleKeyDown(event as KeyboardEvent);
+          },
+          selectOption: (optionId: unknown) => {
+            handleSelect(String(optionId));
+          },
         },
       }}
     />
