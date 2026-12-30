@@ -162,6 +162,43 @@ never calls a provider: it exits nonzero on a cache miss, a disabled or unreadab
 cache, or a non-URL input. Builds without the `semantic-cache` feature report
 cache-only mode as unsupported.
 
+### Cache-only JSON error codes
+
+`do-wdr resolve <url> --cache-only --json` adds a stable `error_code` field on
+failure. Success JSON and other commands keep the old shape.
+
+| `error_code` | Meaning |
+|---|---|
+| `cache_miss` | No cached entry exists for the exact URL. |
+| `cache_disabled` | The semantic cache is turned off in configuration. |
+| `cache_unavailable` | The cache directory or database could not be opened. |
+| `cache_read_failed` | The cache lookup itself failed. |
+| `cache_unsupported` | The binary was built without the `semantic-cache` feature. |
+| `invalid_url` | The input is not an http(s) URL. |
+| `blocked_url` | The SSRF guard blocks the URL. |
+
+The exit status is nonzero for all seven codes. Only `cache_miss` can be
+queued for a later online run. Surface every other code to the operator.
+
+Offline queue example: add only cache misses to the queue.
+
+```bash
+#!/usr/bin/env bash
+url="$1"
+out=$(mktemp)
+if do-wdr resolve "$url" --cache-only --json >"$out"; then
+  cat "$out"; rm -f "$out"; exit 0
+fi
+if [ "$(jq -r '.error_code // empty' "$out")" = "cache_miss" ]; then
+  printf '%s\n' "$url" >> offline-queue.txt
+  rm -f "$out"; exit 0
+fi
+printf 'operator action needed: %s\n' "$url" >&2
+cat "$out" >&2
+rm -f "$out"
+exit 1
+```
+
 ## Configuration
 
 ### Config File Location

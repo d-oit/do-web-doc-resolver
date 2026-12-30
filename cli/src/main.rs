@@ -178,7 +178,7 @@ async fn handle_resolve(
             Ok(res) => emit_result(&res, output, json, metrics_json, metrics_file),
             Err(e) => {
                 if json {
-                    JsonOutput::error(&e.to_string()).print();
+                    JsonOutput::error_with_code(&e.to_string(), e.code()).print();
                 }
                 Err(anyhow::anyhow!("{e}"))
             }
