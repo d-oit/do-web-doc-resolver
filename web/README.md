@@ -182,6 +182,19 @@ Stores are **process-local and in-memory**. For multi-instance serverless deploy
 | `npm run test:e2e` | Run Playwright E2E tests |
 | `npm run test:e2e:ui` | Run Playwright tests with UI |
 
+## Server-Driven UI (SDUI)
+
+Every page shell (`/`, `/help`, `/settings`), the error boundary and the 404 page render from a JSON page descriptor:
+
+- **Descriptors** — `web/lib/sdui/descriptors/*.ts` define page and component trees as JSON nodes: `{ el, props, children }` for host elements, `{ c, props, children, slots }` for registered components, `{ each, as, children }` for loops, `{ text }` for text, `{ fragment }` for groups, and `when` for conditional rendering.
+- **Expressions** — `web/lib/sdui/resolve.ts` resolves `$bind` (dotted state paths), `$action` (bound handlers), `$call` (helpers), `$ref` (React refs) and the operators `$if`, `$and`, `$or`, `$not`, `$eq`, `$ne`, `$gt`, `$lt`, `$includes`, `$length`, `$concat`. Props resolve recursively and `undefined` props are dropped.
+- **Renderer** — `web/app/components/SduiRenderer.tsx` (`SduiRenderer` for `SduiPage`, `SduiNodeRenderer` for a node) walks the tree and maps component nodes through a registry. Unknown component names throw.
+- **Types and schema** — `web/lib/sdui/types.ts` defines `SduiPage`/`SduiNode`; `web/lib/sdui/schema.ts` exposes JSON Schema `SDUI_PAGE_SCHEMA` and a Zod validator (`validateSduiPage`).
+- **Components** — `web/app/components/*.tsx` keep their existing DOM, ARIA attributes, `data-testid`s and behavior; each one renders its descriptor through `SduiNodeRenderer` and supplies state, actions, helpers and refs from its React state/handlers. `ProfileCombobox`, `History`, `Sidebar`, `MainContent`, `MainHeader`, `MetadataBar`, `ResultCard`, `SearchSection`, `SourceLinks` and `KeyboardShortcutsModal` are all SDUI-rendered.
+- **Pages** — `web/app/page.tsx`, `web/app/help/page.tsx` and `web/app/settings/page.tsx` are server components that pass the JSON descriptor as a prop to their client renderer (`HomeClient`, `SduiPageView`, `SettingsClient`). `/api/ui` serves the descriptors and the schema: `GET /api/ui` lists pages + schema, `GET /api/ui?page=home|help|settings` returns a descriptor.
+
+Descriptors are static page trees; runtime values flow through bindings from client state, so server and client share one rendering contract.
+
 ## Tech Stack
 
 - **Next.js 15** — App Router, server components
