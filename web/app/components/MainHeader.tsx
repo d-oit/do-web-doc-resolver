@@ -24,8 +24,12 @@ export function MainHeader(props: MainHeaderProps) {
           appVersion: APP_VERSION,
         },
         actions: {
-          openMobileMenu: () => props.setMobileMenuOpen(true),
-          showShortcuts: () => props.onShowShortcuts(),
+          openMobileMenu: () => {
+            props.setMobileMenuOpen(true);
+          },
+          showShortcuts: () => {
+            props.onShowShortcuts();
+          },
         },
       }}
     />

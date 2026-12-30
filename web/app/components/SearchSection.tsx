@@ -76,7 +76,9 @@ export function SearchSection({
             setQuery("");
             inputRef.current?.focus();
           },
-          submit: () => handleSubmit(),
+          submit: () => {
+            handleSubmit();
+          },
           clearAll: onClear,
         },
       }}

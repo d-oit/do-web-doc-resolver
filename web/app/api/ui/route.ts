@@ -1,15 +1,15 @@
-import { NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import { HOME_PAGE } from "@/lib/sdui/descriptors/home-page";
 import { HELP_PAGE } from "@/lib/sdui/descriptors/help-page";
 import { SETTINGS_PAGE } from "@/lib/sdui/descriptors/settings-page";
 import { SDUI_PAGE_SCHEMA, validateSduiPage } from "@/lib/sdui/schema";
 import type { SduiPage } from "@/lib/sdui/types";
 
-const PAGES: Record<string, SduiPage> = {
-  home: HOME_PAGE,
-  help: HELP_PAGE,
-  settings: SETTINGS_PAGE,
-};
+const PAGES = new Map<string, SduiPage>([
+  ["home", HOME_PAGE],
+  ["help", HELP_PAGE],
+  ["settings", SETTINGS_PAGE],
+]);
 
 /**
  * SDUI page tree endpoint.
@@ -22,12 +22,12 @@ export async function GET(request: NextRequest) {
 
   if (!page) {
     return NextResponse.json({
-      pages: Object.keys(PAGES),
+      pages: Array.from(PAGES.keys()),
       schema: SDUI_PAGE_SCHEMA,
     });
   }
 
-  const descriptor = Object.prototype.hasOwnProperty.call(PAGES, page) ? PAGES[page] : undefined;
+  const descriptor = PAGES.get(page);
   if (!descriptor) {
     return NextResponse.json({ error: `Unknown page: ${page}` }, { status: 404 });
   }

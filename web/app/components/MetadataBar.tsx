@@ -51,8 +51,12 @@ export function MetadataBar({
         },
         helpers: { formatMs, formatChars, qualityClass, toBool, hasValue },
         actions: {
-          setCards: () => setViewRaw(false),
-          setRaw: () => setViewRaw(true),
+          setCards: () => {
+            setViewRaw(false);
+          },
+          setRaw: () => {
+            setViewRaw(true);
+          },
           copyResult: handleCopyResult,
           copyWithSources: handleCopyWithSources,
         },

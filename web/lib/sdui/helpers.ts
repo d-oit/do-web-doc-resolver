@@ -42,7 +42,8 @@ export function providerLabelOf(
 ): string {
   if (provider === "exa_mcp_mistral") return "Exa MCP + Mistral";
   const normalized = provider === "mistral_websearch" ? "mistral" : provider;
-  return providers.find((item) => item.id === normalized)?.label ?? String(provider ?? "");
+  const fallback = provider === null || provider === undefined ? "" : String(provider);
+  return providers.find((item) => item.id === normalized)?.label ?? fallback;
 }
 
 export function hasValue(value: unknown): boolean {
@@ -50,5 +51,5 @@ export function hasValue(value: unknown): boolean {
 }
 
 export function formatMs(value: unknown): string {
-  return `${value}ms`;
+  return `${String(value)}ms`;
 }

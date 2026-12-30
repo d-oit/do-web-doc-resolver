@@ -1,9 +1,10 @@
+// biome-ignore-all lint/correctness/useQwikValidLexicalScope: Settings handlers are not Qwik $() scopes.
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
 import { SduiRenderer, type SduiComponentRegistry } from "@/app/components/SduiRenderer";
 import { BASE_COMPONENTS } from "@/app/components/SduiKit";
-import { loadApiKeys, saveApiKeys, ApiKeys } from "@/lib/keys";
+import { loadApiKeys, saveApiKeys, type ApiKeys } from "@/lib/keys";
 import { SETTINGS_KEY_FIELDS } from "@/lib/sdui/descriptors/settings-page";
 import type { SduiPage } from "@/lib/sdui/types";
 
@@ -37,18 +38,25 @@ export default function SettingsClient({ descriptor }: { descriptor: SduiPage })
     setApiKeys(newKeys);
     persistKeys(newKeys);
     setSaved(true);
-    setTimeout(() => setSaved(false), 1000);
+    setTimeout(() => {
+      setSaved(false);
+    }, 1000);
   };
 
   const clearKey = (key: string) => {
-    const newKeys = { ...apiKeys };
-    delete newKeys[key as keyof ApiKeys];
+    const newKeys = Object.fromEntries(
+      Object.entries(apiKeys).filter(([entryKey]) => entryKey !== key)
+    ) as ApiKeys;
     setApiKeys(newKeys);
     persistKeys(newKeys);
   };
 
   const toggleKeyVisibility = (key: string) => {
-    setVisibleKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+    setVisibleKeys((prev) => {
+      const next = new Map(Object.entries(prev));
+      next.set(key, !next.get(key));
+      return Object.fromEntries(next);
+    });
   };
 
   const fields = useMemo(
@@ -77,8 +85,12 @@ export default function SettingsClient({ descriptor }: { descriptor: SduiPage })
             const target = (event as { target?: { value?: string } } | undefined)?.target;
             handleKeyChange(String(key), target?.value ?? "");
           },
-          clearKey: (key: unknown) => clearKey(String(key)),
-          toggleKeyVisibility: (key: unknown) => toggleKeyVisibility(String(key)),
+          clearKey: (key: unknown) => {
+            clearKey(String(key));
+          },
+          toggleKeyVisibility: (key: unknown) => {
+            toggleKeyVisibility(String(key));
+          },
         },
       }}
     />
