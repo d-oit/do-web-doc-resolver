@@ -81,6 +81,7 @@ Detailed reference material in `agents-docs/`:
 | `do-wdr-ui-component` | `.agents/skills/do-wdr-ui-component/` | Build CSS-only components for the `cli/ui` design system |
 | `do-wdr-visual-resolver` | `.agents/skills/do-wdr-visual-resolver/` | Resolve scanned PDFs and JS-heavy SPAs via CLIP embeddings |
 | `do-web-doc-resolver` | `.agents/skills/do-web-doc-resolver/` | Python resolver: full cascade, quality scoring, circuit breakers |
+| `impeccable` | `.agents/skills/impeccable/` | Design, audit, polish, and animate frontend interfaces (v4.13.21) |
 | `privacy-first` | `.agents/skills/privacy-first/` | Keep email addresses and personal data out of the codebase |
 | `readme-best-practices` | `.agents/skills/readme-best-practices/` | Create and audit README files against 2026 best practices |
 | `skill-creator` | `.agents/skills/skill-creator/` | Create, edit, and benchmark agent skills |

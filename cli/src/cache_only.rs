@@ -62,6 +62,24 @@ pub enum CacheOnlyError {
     },
 }
 
+impl CacheOnlyError {
+    /// Stable machine-readable code for `--cache-only --json` failures.
+    ///
+    /// The strings are part of the CLI contract. Keep them stable and keep
+    /// the match exhaustive so a new variant cannot go unmapped.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotAUrl(_) => "invalid_url",
+            Self::BlockedUrl(_) => "blocked_url",
+            Self::Unsupported => "cache_unsupported",
+            Self::Disabled => "cache_disabled",
+            Self::Unavailable { .. } => "cache_unavailable",
+            Self::Miss { .. } => "cache_miss",
+            Self::ReadFailure { .. } => "cache_read_failed",
+        }
+    }
+}
+
 /// Validate the input and return its canonical URL form.
 ///
 /// Trimming and canonicalization keep uppercase schemes, uppercase hosts and
@@ -139,8 +157,53 @@ pub async fn resolve_cached_url(
 
     #[cfg(not(feature = "semantic-cache"))]
     {
-        let _ = config;
+        let _ = (&url, config);
         Err(CacheOnlyError::Unsupported)
+    }
+}
+
+#[cfg(test)]
+mod code_tests {
+    use super::CacheOnlyError;
+
+    #[test]
+    fn every_variant_maps_to_a_stable_code() {
+        let cases = [
+            (
+                CacheOnlyError::NotAUrl("free text query".to_string()),
+                "invalid_url",
+            ),
+            (
+                CacheOnlyError::BlockedUrl("http://localhost/page".to_string()),
+                "blocked_url",
+            ),
+            (CacheOnlyError::Unsupported, "cache_unsupported"),
+            (CacheOnlyError::Disabled, "cache_disabled"),
+            (
+                CacheOnlyError::Unavailable {
+                    path: "/tmp/cache".to_string(),
+                    detail: "permission denied".to_string(),
+                },
+                "cache_unavailable",
+            ),
+            (
+                CacheOnlyError::Miss {
+                    url: "https://example.org/docs/page".to_string(),
+                },
+                "cache_miss",
+            ),
+            (
+                CacheOnlyError::ReadFailure {
+                    url: "https://example.org/docs/page".to_string(),
+                    detail: "disk I/O error".to_string(),
+                },
+                "cache_read_failed",
+            ),
+        ];
+
+        for (error, expected) in cases {
+            assert_eq!(error.code(), expected, "code for {error:?}");
+        }
     }
 }
 
