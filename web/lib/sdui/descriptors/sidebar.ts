@@ -1,4 +1,5 @@
-import { bind, comp, each, el, text } from "@/lib/sdui/builders";
+// biome-ignore-all lint/suspicious/noThenProperty: SDUI if-expressions use a `then` branch key by design.
+import { comp, each, el, text } from "@/lib/sdui/builders";
 import type { SduiNode } from "@/lib/sdui/types";
 
 const PROFILE_SECTION: SduiNode = el("div", { className: "flex flex-col gap-2" }, [
