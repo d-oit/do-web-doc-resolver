@@ -174,7 +174,9 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
     if (!provider) return false;
     if (provider.free) return true;
     const sourceId = provider.sourceKey || provider.id;
-    const source = keySource[sourceId];
+    const source = Object.prototype.hasOwnProperty.call(keySource, sourceId)
+      ? keySource[sourceId]
+      : undefined;
     return source === "local" || source === "server";
   }, [keySource, mistralActive]);
 
@@ -273,11 +275,12 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
       setResolveTime(timeTaken);
 
       // If we're overriding providers, they might be different from activeProviders state
-      const historyProviders = override?.providers
-        ? PROVIDERS.filter(p => override.providers!.includes(toApiProviderId(p.id))).map(p => p.id)
+      const overrideProviders = override?.providers;
+      const historyProviders = overrideProviders
+        ? PROVIDERS.filter(p => overrideProviders.includes(toApiProviderId(p.id))).map(p => p.id)
         : activeProviders;
 
-      saveToHistory({
+      void saveToHistory({
         query: activeQuery.trim(),
         result: markdown,
         provider: resolved.provider,
@@ -430,44 +433,93 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
           isProviderAvailable,
         },
         actions: {
-          closeMobileMenu: () => setMobileMenuOpen(false),
-          closeShortcuts: () => setShowShortcuts(false),
-          showShortcuts: () => setShowShortcuts(true),
-          setSidebarOpen: (value: unknown) => setSidebarOpen(Boolean(value)),
-          setMobileMenuOpen: (value: unknown) => setMobileMenuOpen(Boolean(value)),
-          setProfile: (value: unknown) => setProfile(value as ProfileId),
-          setSelectedProviders: (value: unknown) => setSelectedProviders(value as string[]),
-          setMaxChars: (value: unknown) => setMaxChars(Number(value)),
-          setSkipCache: (value: unknown) => setSkipCache(Boolean(value)),
-          setDeepResearch: (value: unknown) => setDeepResearch(Boolean(value)),
-          setApiKeysOpen: (value: unknown) => setApiKeysOpen(Boolean(value)),
-          setQuery: (value: unknown) => setQuery(String(value ?? "")),
-          setResult: (value: unknown) => setResult(String(value ?? "")),
-          setError: (value: unknown) => setError(String(value ?? "")),
-          setProviderProgress: (value: unknown) =>
-            setProviderProgress(value as ProviderProgress[]),
-          setSourceProvider: (value: unknown) =>
-            setSourceProvider(value === null || value === undefined ? null : String(value)),
-          setResolveTime: (value: unknown) =>
-            setResolveTime(value === null || value === undefined ? null : Number(value)),
-          setQualityScore: (value: unknown) =>
-            setQualityScore(value === null || value === undefined ? null : Number(value)),
-          setParsedResults: (value: unknown) =>
-            setParsedResults(value as ProviderResult[]),
-          setSources: (value: unknown) => setSources(value as SourceLink[]),
-          setViewRaw: (value: unknown) => setViewRaw(Boolean(value)),
-          handleKeyChange: (key: unknown, value: unknown) =>
-            handleKeyChange(key as keyof ApiKeys, String(value ?? "")),
-          handleProviderToggle: (providerId: unknown) =>
-            handleProviderToggle(String(providerId)),
-          handleHistoryLoad: (entry: unknown) =>
-            handleHistoryLoad(entry as HistoryEntry),
-          handleSubmit: (event?: unknown) =>
-            handleSubmit(event as React.FormEvent | undefined),
-          toggleHelpful: (id: unknown) => toggleHelpful(String(id)),
-          handleCopyResult: () => handleCopyResult(),
-          handleCopyWithSources: () => handleCopyWithSources(),
-          handleCardCopy: (value: unknown) => handleCardCopy(String(value ?? "")),
+          closeMobileMenu: () => {
+            setMobileMenuOpen(false);
+          },
+          closeShortcuts: () => {
+            setShowShortcuts(false);
+          },
+          showShortcuts: () => {
+            setShowShortcuts(true);
+          },
+          setSidebarOpen: (value: unknown) => {
+            setSidebarOpen(Boolean(value));
+          },
+          setMobileMenuOpen: (value: unknown) => {
+            setMobileMenuOpen(Boolean(value));
+          },
+          setProfile: (value: unknown) => {
+            setProfile(value as ProfileId);
+          },
+          setSelectedProviders: (value: unknown) => {
+            setSelectedProviders(value as string[]);
+          },
+          setMaxChars: (value: unknown) => {
+            setMaxChars(Number(value));
+          },
+          setSkipCache: (value: unknown) => {
+            setSkipCache(Boolean(value));
+          },
+          setDeepResearch: (value: unknown) => {
+            setDeepResearch(Boolean(value));
+          },
+          setApiKeysOpen: (value: unknown) => {
+            setApiKeysOpen(Boolean(value));
+          },
+          setQuery: (value: unknown) => {
+            setQuery(String(value ?? ""));
+          },
+          setResult: (value: unknown) => {
+            setResult(String(value ?? ""));
+          },
+          setError: (value: unknown) => {
+            setError(String(value ?? ""));
+          },
+          setProviderProgress: (value: unknown) => {
+            setProviderProgress(value as ProviderProgress[]);
+          },
+          setSourceProvider: (value: unknown) => {
+            setSourceProvider(value === null || value === undefined ? null : String(value));
+          },
+          setResolveTime: (value: unknown) => {
+            setResolveTime(value === null || value === undefined ? null : Number(value));
+          },
+          setQualityScore: (value: unknown) => {
+            setQualityScore(value === null || value === undefined ? null : Number(value));
+          },
+          setParsedResults: (value: unknown) => {
+            setParsedResults(value as ProviderResult[]);
+          },
+          setSources: (value: unknown) => {
+            setSources(value as SourceLink[]);
+          },
+          setViewRaw: (value: unknown) => {
+            setViewRaw(Boolean(value));
+          },
+          handleKeyChange: (key: unknown, value: unknown) => {
+            handleKeyChange(key as keyof ApiKeys, String(value ?? ""));
+          },
+          handleProviderToggle: (providerId: unknown) => {
+            handleProviderToggle(String(providerId));
+          },
+          handleHistoryLoad: (entry: unknown) => {
+            handleHistoryLoad(entry as HistoryEntry);
+          },
+          handleSubmit: (event?: unknown) => {
+            handleSubmit(event as React.FormEvent | undefined);
+          },
+          toggleHelpful: (id: unknown) => {
+            toggleHelpful(String(id));
+          },
+          handleCopyResult: () => {
+            handleCopyResult();
+          },
+          handleCopyWithSources: () => {
+            handleCopyWithSources();
+          },
+          handleCardCopy: (value: unknown) => {
+            handleCardCopy(String(value ?? ""));
+          },
         },
       }}
     />

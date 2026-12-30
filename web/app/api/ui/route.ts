@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const descriptor = PAGES[page];
+  const descriptor = Object.prototype.hasOwnProperty.call(PAGES, page) ? PAGES[page] : undefined;
   if (!descriptor) {
     return NextResponse.json({ error: `Unknown page: ${page}` }, { status: 404 });
   }
