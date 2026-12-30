@@ -141,16 +141,34 @@ export function MainContent(props: MainContentProps) {
           isHelpful: (id: unknown) => helpfulIds.has(String(id)),
         },
         actions: {
-          setMobileMenuOpen: (open: unknown) => setMobileMenuOpen(Boolean(open)),
-          onShowShortcuts: () => onShowShortcuts(),
-          setQuery: (value: unknown) => setQuery(String(value ?? "")),
-          handleSubmit: (event?: unknown) => handleSubmit(event as React.FormEvent | undefined),
+          setMobileMenuOpen: (open: unknown) => {
+            setMobileMenuOpen(Boolean(open));
+          },
+          onShowShortcuts: () => {
+            onShowShortcuts();
+          },
+          setQuery: (value: unknown) => {
+            setQuery(String(value ?? ""));
+          },
+          handleSubmit: (event?: unknown) => {
+            handleSubmit(event as React.FormEvent | undefined);
+          },
           handleClear,
-          setViewRaw: (value: unknown) => setViewRaw(Boolean(value)),
-          handleCopyResult: () => handleCopyResult(),
-          handleCopyWithSources: () => handleCopyWithSources(),
-          handleCardCopy: (value: unknown) => handleCardCopy(String(value ?? "")),
-          toggleHelpful: (id: unknown) => toggleHelpful(String(id)),
+          setViewRaw: (value: unknown) => {
+            setViewRaw(Boolean(value));
+          },
+          handleCopyResult: () => {
+            handleCopyResult();
+          },
+          handleCopyWithSources: () => {
+            handleCopyWithSources();
+          },
+          handleCardCopy: (value: unknown) => {
+            handleCardCopy(String(value ?? ""));
+          },
+          toggleHelpful: (id: unknown) => {
+            toggleHelpful(String(id));
+          },
         },
       }}
     />
