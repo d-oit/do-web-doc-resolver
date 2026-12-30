@@ -121,11 +121,6 @@ impl SemanticCache {
         let kind = super::normalize::key_kind(&key);
         let normalized = Self::normalize_text(query, false);
 
-        let is_current = |metadata: &HashMap<String, Value>, expected: &str| -> bool {
-            metadata.get("cache_version").and_then(|v| v.as_str())
-                == Some(super::normalize::CACHE_METADATA_VERSION)
-                && metadata.get("kind").and_then(|v| v.as_str()) == Some(expected)
-        };
         let is_expired = |metadata: &HashMap<String, Value>| -> bool {
             if let (Some(provider_val), Some(ts_val)) =
                 (metadata.get("provider"), metadata.get("timestamp"))
@@ -147,7 +142,7 @@ impl SemanticCache {
             let provider_matches = provider.is_none_or(|expected| {
                 concept.metadata.get("provider").and_then(|v| v.as_str()) == Some(expected)
             });
-            if is_current(&concept.metadata, kind) && provider_matches {
+            if super::is_current_entry(&concept.metadata, kind) && provider_matches {
                 if is_expired(&concept.metadata) {
                     tracing::info!("Semantic cache entry expired for query='{}'", query);
                     let _ = self.framework.delete_concept(&key).await;
@@ -200,8 +195,8 @@ impl SemanticCache {
                 Ok(Some(concept)) => concept,
                 _ => continue,
             };
-            if !is_current(&concept.metadata, "query") {
-                // Legacy rows (no version) and URL rows never satisfy a query.
+            if !super::is_current_entry(&concept.metadata, "query") {
+                // Legacy rows and URL rows never satisfy a query.
                 continue;
             }
             if let Some(expected) = provider {
@@ -215,6 +210,14 @@ impl SemanticCache {
                     best_id
                 );
                 let _ = self.framework.delete_concept(&best_id).await;
+                continue;
+            }
+            if !super::identity::matches(query, &concept.metadata) {
+                tracing::debug!(
+                    "Semantic cache candidate rejected for query='{}' (id: {})",
+                    query,
+                    best_id
+                );
                 continue;
             }
 
@@ -281,11 +284,6 @@ impl SemanticCache {
         // Redundancy pruning is for query rows only. URL rows must never
         // suppress each other, even when their tokens sort identically.
         if kind == "query" {
-            let is_current_query = |metadata: &HashMap<String, Value>| -> bool {
-                metadata.get("cache_version").and_then(|v| v.as_str())
-                    == Some(super::normalize::CACHE_METADATA_VERSION)
-                    && metadata.get("kind").and_then(|v| v.as_str()) == Some("query")
-            };
             if let Ok(hits) = self.framework.probe(query_vector, 5).await {
                 for (best_id, best_score) in hits {
                     if best_score <= 0.98 {
@@ -294,7 +292,12 @@ impl SemanticCache {
                     let Ok(Some(existing)) = self.framework.get_concept(&best_id).await else {
                         continue;
                     };
-                    if !is_current_query(&existing.metadata) {
+                    if !super::is_current_entry(&existing.metadata, "query") {
+                        continue;
+                    }
+                    // A different query identity needs its own row even when
+                    // its embedding is nearly identical.
+                    if !super::identity::matches(query, &existing.metadata) {
                         continue;
                     }
                     // If score is extremely high (>0.995), always skip to avoid database bloat.
@@ -342,7 +345,7 @@ impl SemanticCache {
         );
         metadata.insert(
             "cache_version".to_string(),
-            Value::String(super::normalize::CACHE_METADATA_VERSION.to_string()),
+            Value::String(super::normalize::metadata_version(kind).to_string()),
         );
         metadata.insert("kind".to_string(), Value::String(kind.to_string()));
 
@@ -350,6 +353,11 @@ impl SemanticCache {
             .inject_concept_with_metadata(key, query_vector, metadata)
             .await
             .map_err(|e| ResolverError::Cache(format!("inject failed: {e}")))?;
+        if kind == "query" {
+            // The framework does not invalidate its similarity cache when a
+            // new concept id is inserted, so a probe would miss the new row.
+            self.framework.clear_similarity_cache().await;
+        }
 
         tracing::info!(
             "Stored result in semantic cache: provider={}, query='{}'",
@@ -400,7 +408,7 @@ impl SemanticCache {
         );
         metadata.insert(
             "cache_version".to_string(),
-            serde_json::Value::String(super::normalize::CACHE_METADATA_VERSION.to_string()),
+            serde_json::Value::String(super::normalize::metadata_version("query").to_string()),
         );
         metadata.insert(
             "kind".to_string(),
@@ -411,6 +419,7 @@ impl SemanticCache {
             .inject_concept_with_metadata(key, vector, metadata)
             .await
             .map_err(|e| ResolverError::Cache(format!("inject alias failed: {e}")))?;
+        self.framework.clear_similarity_cache().await;
 
         Ok(())
     }

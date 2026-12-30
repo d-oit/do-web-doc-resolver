@@ -34,7 +34,7 @@ mod tests_semantic {
         );
         metadata.insert(
             "cache_version".to_string(),
-            serde_json::Value::String(super::super::normalize::CACHE_METADATA_VERSION.to_string()),
+            serde_json::Value::String(super::super::normalize::metadata_version("url").to_string()),
         );
         metadata.insert(
             "kind".to_string(),
