@@ -7,7 +7,7 @@ import { BASE_COMPONENTS } from "@/app/components/SduiKit";
 import ProfileCombobox from "@/app/components/ProfileCombobox";
 import History, { HistoryEntry } from "@/app/components/History";
 import { ApiKeys } from "@/lib/keys";
-import { PROVIDERS, PROFILES, ProfileId } from "@/app/constants";
+import { PROVIDERS, PROFILES, ProfileId, profileProviderIds } from "@/app/constants";
 import { SIDEBAR_NODE } from "@/lib/sdui/descriptors/sidebar";
 
 interface SidebarProps {
@@ -84,11 +84,13 @@ export default function Sidebar({
   const providers = PROVIDERS.map((provider) => {
     const available = isProviderAvailable(provider.id);
     const isActive = activeProviders.includes(provider.id);
-    const isInProfile =
-      PROFILES.find((p) => p.id === profile)?.providers.includes(provider.id) || false;
+    const profileProviders = profileProviderIds(profile, keySource.scrim_search === "server");
+    const isInProfile = profileProviders.includes(provider.id);
     const isManual = selectedProviders.includes(provider.id);
     const needsKey = !provider.free && !available;
-    const showHint = needsKey || (provider.id === "duckduckgo" && mistralActive);
+    const scrimOff = provider.id === "scrim_search" && !available;
+    const showHint =
+      needsKey || (provider.id === "duckduckgo" && mistralActive) || scrimOff;
 
     let buttonClasses =
       "px-2 py-1 text-[10px] border-2 transition-colors min-h-[36px] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 ";

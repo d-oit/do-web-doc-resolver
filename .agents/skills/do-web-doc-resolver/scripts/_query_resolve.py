@@ -6,6 +6,7 @@ from typing import Any
 
 import scripts.routing
 from scripts._cascade import cascade_stream
+from scripts.constants import scrim_enabled
 from scripts.models import Profile, ProviderType, ReadonlyResolverProtocol, ResolveMetrics
 from scripts.providers_impl import (
     resolve_with_brave,
@@ -14,6 +15,7 @@ from scripts.providers_impl import (
     resolve_with_exa_mcp,
     resolve_with_mistral_websearch,
     resolve_with_mojeek,
+    resolve_with_scrim_search,
     resolve_with_serper,
     resolve_with_tavily,
     resolve_with_wikipedia,
@@ -112,6 +114,16 @@ def resolve_query_stream(
         target=query, is_url=False, skip_providers=skip, routing_memory=_routing_memory
     )
     cascade_map: dict[str, tuple[ProviderType, ReadonlyResolverProtocol]] = {
+        **(
+            {
+                "scrim_search": (
+                    ProviderType.SCRIM_SEARCH,
+                    lambda: resolve_with_scrim_search(query, max_chars),
+                )
+            }
+            if scrim_enabled()
+            else {}
+        ),
         "exa_mcp": (ProviderType.EXA_MCP, lambda: resolve_with_exa_mcp(query, max_chars)),
         "exa": (ProviderType.EXA, lambda: resolve_with_exa(query, max_chars)),
         "tavily": (ProviderType.TAVILY, lambda: resolve_with_tavily(query, max_chars)),

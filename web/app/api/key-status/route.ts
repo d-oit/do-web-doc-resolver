@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { scrimAvailable } from "@/lib/resolvers/scrim";
 
 export async function GET() {
   return NextResponse.json({
@@ -9,5 +10,6 @@ export async function GET() {
     exa: !!process.env.EXA_API_KEY,
     firecrawl: !!process.env.FIRECRAWL_API_KEY,
     mistral: !!process.env.MISTRAL_API_KEY,
+    scrim: scrimAvailable(),
   });
 }

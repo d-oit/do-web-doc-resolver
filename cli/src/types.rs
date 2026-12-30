@@ -119,6 +119,10 @@ pub enum ProviderType {
     DirectFetch,
     /// Mistral browser (requires API key)
     MistralBrowser,
+    /// Scrim local JS rendering and search (opt-in via DO_WDR_SCRIM_ENABLED=1)
+    Scrim,
+    /// Scrim-backed free web search (opt-in via DO_WDR_SCRIM_ENABLED=1)
+    ScrimSearch,
     /// Docling document parsing
     Docling,
     /// Image OCR
@@ -140,6 +144,8 @@ impl ProviderType {
             ProviderType::Firecrawl => "firecrawl",
             ProviderType::DirectFetch => "direct_fetch",
             ProviderType::MistralBrowser => "mistral_browser",
+            ProviderType::Scrim => "scrim",
+            ProviderType::ScrimSearch => "scrim_search",
             ProviderType::Docling => "docling",
             ProviderType::Ocr => "ocr",
         }
@@ -155,6 +161,7 @@ impl ProviderType {
                 | ProviderType::Serper
                 | ProviderType::DuckDuckGo
                 | ProviderType::MistralWebSearch
+                | ProviderType::ScrimSearch
         )
     }
 
@@ -167,6 +174,7 @@ impl ProviderType {
                 | ProviderType::Firecrawl
                 | ProviderType::DirectFetch
                 | ProviderType::MistralBrowser
+                | ProviderType::Scrim
                 | ProviderType::Docling
                 | ProviderType::Ocr
         )
@@ -194,6 +202,8 @@ impl ProviderType {
                 | ProviderType::LlmsTxt
                 | ProviderType::Jina
                 | ProviderType::DirectFetch
+                | ProviderType::Scrim
+                | ProviderType::ScrimSearch
         )
     }
 }
@@ -220,6 +230,8 @@ impl std::str::FromStr for ProviderType {
             "firecrawl" => Ok(ProviderType::Firecrawl),
             "direct_fetch" => Ok(ProviderType::DirectFetch),
             "mistral_browser" => Ok(ProviderType::MistralBrowser),
+            "scrim" => Ok(ProviderType::Scrim),
+            "scrim_search" => Ok(ProviderType::ScrimSearch),
             "docling" => Ok(ProviderType::Docling),
             "ocr" => Ok(ProviderType::Ocr),
             _ => Err(format!("Unknown provider: {s}")),

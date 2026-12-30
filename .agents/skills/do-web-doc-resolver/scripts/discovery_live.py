@@ -67,7 +67,7 @@ def fallback_result(
 
         def _default_fetch(url: str) -> str | None:
             try:
-                response = _safe_request("GET", url, session=get_session(), timeout=4)
+                response = _safe_request("GET", url, client=get_session(), timeout=4)
                 if response.status_code >= 400:
                     return None
                 return response.text[:262144]

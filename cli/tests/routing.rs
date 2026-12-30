@@ -202,3 +202,55 @@ fn latency_jitter_stability() {
     assert!(ranked.contains(&"stable".to_string()));
     assert!(ranked.contains(&"jittery".to_string()));
 }
+
+#[test]
+fn test_apply_opt_in_filters() {
+    use do_wdr_lib::routing::apply_opt_in_filters;
+
+    let base: Vec<String> = ["scrim", "scrim_search", "mistral_websearch", "exa_mcp"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    let names = |v: Vec<String>| -> Vec<String> { v };
+
+    assert_eq!(
+        names(apply_opt_in_filters(base.clone(), false, false)),
+        vec!["exa_mcp"]
+    );
+    assert_eq!(
+        names(apply_opt_in_filters(base.clone(), true, false)),
+        vec!["scrim", "scrim_search", "exa_mcp"]
+    );
+    assert_eq!(
+        names(apply_opt_in_filters(base.clone(), true, true)),
+        vec!["scrim", "scrim_search", "mistral_websearch", "exa_mcp"]
+    );
+    assert_eq!(
+        names(apply_opt_in_filters(base, false, true)),
+        vec!["mistral_websearch", "exa_mcp"]
+    );
+}
+
+#[test]
+fn test_plan_provider_order_respects_scrim_flag() {
+    // With DO_WDR_SCRIM_ENABLED unset (the test default), scrim providers are absent.
+    if std::env::var("DO_WDR_SCRIM_ENABLED").is_err() {
+        let planned = plan_provider_order("https://example.com/test", true, None, &[], None);
+        assert!(!planned.iter().any(|p| p.name == "scrim"));
+        let planned_query = plan_provider_order("rust async", false, None, &[], None);
+        assert!(!planned_query.iter().any(|p| p.name == "scrim_search"));
+    }
+}
+
+#[test]
+fn test_provider_type_scrim_parsing_and_traits() {
+    use do_wdr_lib::types::ProviderType;
+    let scrim: ProviderType = "scrim".parse().expect("scrim parses");
+    assert_eq!(scrim.name(), "scrim");
+    assert!(scrim.is_url_provider());
+    assert!(!scrim.is_paid());
+    let search: ProviderType = "scrim_search".parse().expect("scrim_search parses");
+    assert_eq!(search.name(), "scrim_search");
+    assert!(search.is_query_provider());
+    assert!(!search.is_paid());
+}

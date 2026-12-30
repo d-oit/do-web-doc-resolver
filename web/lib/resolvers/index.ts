@@ -7,6 +7,7 @@ import {
   extractViaFirecrawl,
   extractViaMistralBrowser,
 } from "./url";
+import { extractViaScrim, scrimAvailable, searchViaScrim } from "./scrim";
 import {
   searchViaExaMcp,
   searchViaExaSdkDetailed,
@@ -41,6 +42,10 @@ export interface ProviderKeys {
 export { isUrl } from "@/lib/is-url";
 
 export const queryProviders: Record<string, ProviderFn> = {
+  scrim_search: async (q, _k, log, maxChars, signal) => {
+    if (!scrimAvailable()) return null;
+    return searchViaScrim(q, maxChars ?? 8000, log, signal);
+  },
   exa_mcp: async (q, _k, log, maxChars, signal) => searchViaExaMcp(q, log, maxChars, signal),
   exa: async (q, k, log, maxChars, signal) => searchViaExaSdkDetailed(q, k.EXA_API_KEY || "", log, maxChars, signal),
   serper: async (q, k, log, maxChars, signal) => searchViaSerperDetailed(q, k.SERPER_API_KEY || "", log, maxChars, signal),
@@ -58,6 +63,10 @@ export const queryProviders: Record<string, ProviderFn> = {
 };
 
 export const urlProviders: Record<string, ProviderFn> = {
+  scrim: async (u, _k, log, maxChars, signal) => {
+    if (!scrimAvailable()) return null;
+    return extractViaScrim(u, maxChars ?? 8000, log, signal);
+  },
   llms_txt: async (q, _k, log, maxChars, signal) => extractViaLlmsTxt(q, log, maxChars, signal),
   jina: async (q, _k, log, maxChars, signal) => extractViaJina(q, log, maxChars, signal),
   firecrawl: async (q, k, log, maxChars, signal) => extractViaFirecrawl(q, k.FIRECRAWL_API_KEY || "", log, maxChars, signal),

@@ -49,6 +49,8 @@ impl SemanticCache {
         ttls.insert("mistral_browser".into(), config.cache.ttl.mistral);
         ttls.insert("mistral_websearch".into(), config.cache.ttl.mistral);
         ttls.insert("duckduckgo".into(), config.cache.ttl.duckduckgo);
+        ttls.insert("scrim".into(), config.cache.ttl.llms_txt);
+        ttls.insert("scrim_search".into(), config.cache.ttl.llms_txt);
         ttls.insert("llms_txt".into(), config.cache.ttl.llms_txt);
         ttls.insert("synthesis".into(), config.cache.ttl.synthesis);
         ttls.insert("default".into(), config.cache.ttl.default);

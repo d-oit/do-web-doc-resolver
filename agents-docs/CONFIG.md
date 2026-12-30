@@ -34,15 +34,18 @@ Exa MCP, Jina Reader, Wikipedia, DuckDuckGo, and direct fetch are always availab
 | `DO_WDR_CACHE_TTL_SYNTHESIS` | `43200` | Synthesis specific TTL |
 | `DO_WDR_CACHE_TTL_DEFAULT` | `3600` | Tiered fallback TTL |
 
-### Scrim (opt-in JS rendering)
+### Scrim (opt-in local JS rendering and web search)
 
 Scrim runs only inside the sandbox in `scripts/sandbox/` (ADR-019); the resolver never starts the
-browser on the host. It is absent from every default cascade, so these variables only matter when a
-provider is selected explicitly.
+browser on the host. When enabled it joins the default cascades ahead of paid/LLM providers
+(`scrim_search` first for queries, `scrim` for URLs); when disabled both are absent from every
+cascade. `mistral_websearch` is opt-in via `DO_WDR_MISTRAL_ENABLED=1` so the default cascade uses
+no LLM API.
 
 | Variable | Default | Description |
 |---|---|---|
-| `DO_WDR_SCRIM_ENABLED` | `0` | `1` enables the `scrim` provider; anything else leaves it inert |
+| `DO_WDR_SCRIM_ENABLED` | `0` | `1` enables `scrim` and `scrim_search`; anything else leaves them inert |
+| `DO_WDR_MISTRAL_ENABLED` | `0` | `1` adds Mistral WebSearch (LLM) to the default query cascade |
 | `SCRIM_TIMEOUT` | `60` | Seconds before the sandboxed browser is killed |
 | `SCRIM_MAX_OUTPUT_BYTES` | `5242880` | Output cap; exceeding it fails the attempt instead of truncating |
 

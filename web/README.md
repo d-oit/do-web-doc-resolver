@@ -43,11 +43,12 @@ latest AI research papers
 
 The query cascade:
 
-1. **Exa MCP** (free) — Neural search via Model Context Protocol
-2. **Serper** (requires API key) — Google search
-3. **Tavily** (requires API key) — Comprehensive search
-4. **DuckDuckGo** (free) — Search fallback
-5. **Mistral** (requires API key) — AI-powered search fallback
+1. **Scrim Search** (free, opt-in `DO_WDR_SCRIM_ENABLED=1`) — Local headless browser search, no LLM or API key
+2. **Exa MCP** (free) — Neural search via Model Context Protocol
+3. **Serper** (requires API key) — Google search
+4. **Tavily** (requires API key) — Comprehensive search
+5. **DuckDuckGo** (free) — Search fallback
+6. **Mistral** (requires API key) — AI-powered search fallback
 
 ### Using API Keys
 
@@ -85,6 +86,8 @@ After a successful resolution:
 | `EXA_API_KEY` | No | Exa neural search | — |
 | `FIRECRAWL_API_KEY` | No | Firecrawl deep extraction | — |
 | `MISTRAL_API_KEY` | No | Mistral AI-powered fallback | — |
+| `DO_WDR_SCRIM_ENABLED` | No | `1` enables the local Scrim JS renderer and Scrim-backed search (`scrim`/`scrim_search`); skipped on Vercel serverless (no Docker) | `0` |
+| `DO_WDR_MISTRAL_ENABLED` | No | `1` adds Mistral WebSearch (LLM) to the default query cascade | `0` |
 | `WEB_RESOLVER_MAX_CHARS` | No | Max characters in response | `8000` |
 | `NEXT_PUBLIC_APP_URL` | No | Public URL of this app | — |
 | `UPSTASH_REDIS_REST_URL` | No | Distributed rate-limit store (atomic shared counters across instances) | — |
@@ -93,7 +96,7 @@ After a successful resolution:
 | `RATE_LIMIT_FAILURE_MODE` | No | Store-failure policy: `fail-closed` (blocks when the counter backend is down) or `fail-open` | `fail-closed` |
 | `RATE_LIMIT_GLOBAL_MAX` | No | Shared global provider requests per minute (all clients) | `600` |
 
-**Note**: All API keys are optional. The resolver works with free providers (Jina Reader, Wikipedia, DuckDuckGo, direct fetch).
+**Note**: All API keys are optional. The resolver works with free providers (Jina Reader, Wikipedia, DuckDuckGo, direct fetch). Scrim-backed free search and local JS rendering run only when `DO_WDR_SCRIM_ENABLED=1` and a Docker host with the sandbox in `scripts/sandbox/` is available; on Vercel serverless they are skipped.
 
 ### Rate limiting
 

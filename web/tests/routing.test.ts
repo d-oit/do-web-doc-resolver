@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ResolutionBudget, hasProviderKey, isPaidProvider, planProviderOrder, providerRequiresKey } from "../lib/routing";
 
 describe("planProviderOrder with mistral key", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("keeps duckduckgo as a free fallback when mistral key is set", () => {
     const order = planProviderOrder({
       isUrl: false,
@@ -11,28 +15,47 @@ describe("planProviderOrder with mistral key", () => {
     expect(order).toContain("duckduckgo");
   });
 
-  it("puts mistral_websearch before other query providers", () => {
+  it("keeps mistral_websearch out of the default order unless DO_WDR_MISTRAL_ENABLED=1", () => {
+    const order = planProviderOrder({
+      isUrl: false,
+      keys: { MISTRAL_API_KEY: "test-key" },
+    });
+
+    expect(order).not.toContain("mistral_websearch");
+    expect(order[0]).toBe("exa_mcp");
+  });
+
+  it("puts mistral_websearch first when explicitly enabled", () => {
+    vi.stubEnv("DO_WDR_MISTRAL_ENABLED", "1");
     const order = planProviderOrder({
       isUrl: false,
       keys: { MISTRAL_API_KEY: "test-key" },
     });
 
     expect(order[0]).toBe("mistral_websearch");
-  });
-
-  it("includes exa_mcp alongside mistral_websearch", () => {
-    const order = planProviderOrder({
-      isUrl: false,
-      keys: { MISTRAL_API_KEY: "test-key" },
-    });
-
     expect(order).toContain("exa_mcp");
-    expect(order).toContain("mistral_websearch");
+    expect(order).toContain("duckduckgo");
   });
 
   it("keeps duckduckgo when no mistral key exists", () => {
     const order = planProviderOrder({ isUrl: false });
     expect(order).toContain("duckduckgo");
+  });
+
+  it("puts scrim_search first when DO_WDR_SCRIM_ENABLED=1 and removes it otherwise", () => {
+    expect(planProviderOrder({ isUrl: false })).not.toContain("scrim_search");
+
+    vi.stubEnv("DO_WDR_SCRIM_ENABLED", "1");
+    const order = planProviderOrder({ isUrl: false });
+    expect(order[0]).toBe("scrim_search");
+  });
+
+  it("adds scrim to URL orders only when DO_WDR_SCRIM_ENABLED=1", () => {
+    expect(planProviderOrder({ isUrl: true })).not.toContain("scrim");
+
+    vi.stubEnv("DO_WDR_SCRIM_ENABLED", "1");
+    expect(planProviderOrder({ isUrl: true })).toContain("scrim");
+    expect(planProviderOrder({ isUrl: true, jsHeavy: true })).toContain("scrim");
   });
 });
 

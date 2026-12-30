@@ -71,6 +71,7 @@ cli/
         ├── llms_txt.rs   # llms.txt probe (free)
         ├── mistral_browser.rs # Mistral browser
         ├── mistral_websearch.rs # Mistral websearch
+        ├── scrim.rs     # Scrim local rendering + search (opt-in)
         ├── docling.rs    # Document processing
         └── ocr.rs        # OCR extraction
 ```

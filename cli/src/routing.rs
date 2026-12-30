@@ -169,6 +169,23 @@ pub fn preflight_route(url: &str) -> PreflightResult {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Keep opt-in providers only when their flags are enabled: `scrim`/`scrim_search`
+/// require `DO_WDR_SCRIM_ENABLED=1`, `mistral_websearch` requires
+/// `DO_WDR_MISTRAL_ENABLED=1`.
+pub fn apply_opt_in_filters(
+    base: Vec<String>,
+    scrim_enabled: bool,
+    mistral_llm_enabled: bool,
+) -> Vec<String> {
+    base.into_iter()
+        .filter(|name| match name.as_str() {
+            "scrim" | "scrim_search" => scrim_enabled,
+            "mistral_websearch" => mistral_llm_enabled,
+            _ => true,
+        })
+        .collect()
+}
+
 pub fn plan_provider_order(
     target: &str,
     is_url: bool,
@@ -198,6 +215,7 @@ pub fn plan_provider_order(
         if matches!(preflight.platform, Some("notion" | "confluence")) || preflight.js_heavy {
             vec![
                 "firecrawl".into(),
+                "scrim".into(),
                 "mistral_browser".into(),
                 "jina".into(),
                 "direct_fetch".into(),
@@ -207,6 +225,7 @@ pub fn plan_provider_order(
             vec![
                 "direct_fetch".into(),
                 "llms_txt".into(),
+                "scrim".into(),
                 "jina".into(),
                 "firecrawl".into(),
                 "mistral_browser".into(),
@@ -216,6 +235,7 @@ pub fn plan_provider_order(
             vec![
                 "llms_txt".into(),
                 "jina".into(),
+                "scrim".into(),
                 "firecrawl".into(),
                 "direct_fetch".into(),
                 "mistral_browser".into(),
@@ -223,16 +243,27 @@ pub fn plan_provider_order(
             ]
         }
     } else {
-        // DuckDuckGo deprioritized due to instability (Alert 2026-04-20)
-        vec![
+        // DuckDuckGo deprioritized due to instability (Alert 2026-04-20).
+        // Scrim-backed search is local and free, so it runs first when enabled;
+        // Mistral web search (LLM) is opt-in via DO_WDR_MISTRAL_ENABLED=1.
+        let mut base: Vec<String> = vec![
+            "scrim_search".into(),
             "exa_mcp".into(),
             "exa".into(),
             "tavily".into(),
-            "serper".into(),
-            "mistral_websearch".into(),
-            "duckduckgo".into(),
-        ]
+        ];
+        if crate::providers::scrim::mistral_llm_enabled() {
+            base.push("mistral_websearch".into());
+        }
+        base.extend(["serper".into(), "duckduckgo".into()]);
+        base
     };
+
+    base = apply_opt_in_filters(
+        base,
+        crate::providers::scrim::scrim_enabled(),
+        crate::providers::scrim::mistral_llm_enabled(),
+    );
 
     if let Some(memory) = routing_memory {
         let domain = routing_key_for(target, is_url);

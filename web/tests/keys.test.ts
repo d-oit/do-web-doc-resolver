@@ -112,6 +112,7 @@ describe("keys", () => {
         exa_mcp: "free",
         wikipedia: "free",
         duckduckgo: "free",
+        scrim_search: "none",
       });
     });
 
@@ -133,6 +134,11 @@ describe("keys", () => {
         { mistral: true }
       );
       expect(result.mistral).toBe("local");
+    });
+
+    it("reports scrim_search as a server provider when scrim is available", () => {
+      expect(resolveKeySource({}, { scrim: true }).scrim_search).toBe("server");
+      expect(resolveKeySource({}, { scrim: false }).scrim_search).toBe("none");
     });
   });
 });

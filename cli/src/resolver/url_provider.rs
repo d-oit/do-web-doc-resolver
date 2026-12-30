@@ -91,6 +91,13 @@ impl UrlCascade {
                     ))
                 }
             }
+            ProviderType::Scrim => {
+                if self.scrim.is_available() {
+                    self.scrim.extract(url).await
+                } else {
+                    Err(ResolverError::Provider("scrim unavailable".to_string()))
+                }
+            }
             _ => Err(ResolverError::Provider(format!(
                 "Invalid URL provider: {provider_type}"
             ))),

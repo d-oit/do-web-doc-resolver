@@ -9,7 +9,7 @@ from typing import Any
 import scripts.routing
 from scripts._cascade_async import cascade_stream_async
 from scripts._url_resolve import _try_discovery
-from scripts.constants import PROVIDER_TIERS
+from scripts.constants import PROVIDER_TIERS, scrim_enabled
 from scripts.models import FetchTier, Profile, ProviderType, ResolvedResult, ResolveMetrics
 from scripts.providers.jina import resolve_with_jina_async
 from scripts.providers.scrim import resolve_with_scrim_async
@@ -88,9 +88,15 @@ async def resolve_url_stream_async(
             ProviderType.VISUAL_CLIP,
             lambda: resolve_with_visual_clip_async(url, max_chars, query=query),
         ),
-        "scrim": (
-            ProviderType.SCRIM,
-            lambda: resolve_with_scrim_async(url, max_chars),
+        **(
+            {
+                "scrim": (
+                    ProviderType.SCRIM,
+                    lambda: resolve_with_scrim_async(url, max_chars),
+                )
+            }
+            if scrim_enabled()
+            else {}
         ),
         "stealth": (
             ProviderType.DIRECT_FETCH,

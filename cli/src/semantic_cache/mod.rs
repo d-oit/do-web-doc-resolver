@@ -115,6 +115,7 @@ impl SemanticCacheConfig {
             "jina" => 7200,
             "mistral" | "mistral_browser" | "mistral_websearch" => 28800,
             "duckduckgo" => 3600,
+            "scrim" | "scrim_search" => 28800,
             "llms_txt" => 28800,
             "synthesis" => 43200,
             _ => 3600,

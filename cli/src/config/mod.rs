@@ -461,6 +461,7 @@ impl Config {
             "jina" => self.cache.ttl.jina,
             "mistral" | "mistral_browser" | "mistral_websearch" => self.cache.ttl.mistral,
             "duckduckgo" => self.cache.ttl.duckduckgo,
+            "scrim" | "scrim_search" => self.cache.ttl.llms_txt,
             "llms_txt" => self.cache.ttl.llms_txt,
             "synthesis" => self.cache.ttl.synthesis,
             _ => self.cache.ttl.default,
