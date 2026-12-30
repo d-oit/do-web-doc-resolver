@@ -1,3 +1,4 @@
+// biome-ignore-all lint/correctness/useQwikValidLexicalScope: Sidebar handlers are not Qwik $() scopes.
 "use client";
 
 import { useState } from "react";
@@ -73,7 +74,11 @@ export default function Sidebar({
   const [visibleKeys, setVisibleKeys] = useState<Record<string, boolean>>({});
 
   const toggleKeyVisibility = (id: string) => {
-    setVisibleKeys((prev) => ({ ...prev, [id]: !prev[id] }));
+    setVisibleKeys((prev) => {
+      const next = new Map(Object.entries(prev));
+      next.set(id, !next.get(id));
+      return Object.fromEntries(next);
+    });
   };
 
   const providers = PROVIDERS.map((provider) => {
@@ -115,7 +120,7 @@ export default function Sidebar({
 
   const keyProviders = PROVIDERS.filter((p) => !p.free).map((provider) => {
     const key = `${provider.id}_api_key` as keyof ApiKeys;
-    const value = apiKeys[key] || "";
+    const value = Object.entries(apiKeys).find(([entryKey]) => entryKey === key)?.[1] || "";
     const source = keySource[provider.sourceKey || provider.id];
     return {
       id: provider.id,
@@ -123,7 +128,7 @@ export default function Sidebar({
       value,
       hasServer: source === "server",
       showServerTag: source === "server" && !value,
-      isVisible: !!visibleKeys[key],
+      isVisible: !!Object.entries(visibleKeys).find(([entryKey]) => entryKey === key)?.[1],
       hasValue: !!value,
     };
   });
@@ -156,8 +161,12 @@ export default function Sidebar({
           kiloChars: (value: unknown) => (Number(value ?? 0) / 1000).toFixed(0),
         },
         actions: {
-          toggleSidebarOpen: () => setSidebarOpen(!sidebarOpen),
-          closeMobileMenu: () => setMobileMenuOpen(false),
+          toggleSidebarOpen: () => {
+            setSidebarOpen(!sidebarOpen);
+          },
+          closeMobileMenu: () => {
+            setMobileMenuOpen(false);
+          },
           selectProfile: (p: unknown) => {
             setProfile(p as ProfileId);
             setSelectedProviders([]);
@@ -182,7 +191,9 @@ export default function Sidebar({
             }
             handleProviderToggle(providerId);
           },
-          toggleApiKeys: () => setApiKeysOpen(!apiKeysOpen),
+          toggleApiKeys: () => {
+            setApiKeysOpen(!apiKeysOpen);
+          },
           changeKeyFromEvent: (providerId: unknown, event: unknown) => {
             const target = (event as { target?: { value?: string } } | undefined)?.target;
             handleKeyChange(
@@ -190,9 +201,12 @@ export default function Sidebar({
               target?.value ?? ""
             );
           },
-          toggleKeyVisibility: (providerId: unknown) =>
-            toggleKeyVisibility(String(providerId)),
-          handleHistoryLoad: (entry: unknown) => handleHistoryLoad(entry as HistoryEntry),
+          toggleKeyVisibility: (providerId: unknown) => {
+            toggleKeyVisibility(String(providerId));
+          },
+          handleHistoryLoad: (entry: unknown) => {
+            handleHistoryLoad(entry as HistoryEntry);
+          },
         },
       }}
     />
