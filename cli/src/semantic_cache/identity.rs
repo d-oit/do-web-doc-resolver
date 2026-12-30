@@ -1,5 +1,3 @@
-#![cfg(feature = "semantic-cache")]
-
 //! Identity guard for semantic-cache similarity hits.
 //!
 //! Similarity preprocessing sorts tokens and drops punctuation, so
