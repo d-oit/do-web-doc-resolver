@@ -433,48 +433,22 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
           isProviderAvailable,
         },
         actions: {
-          closeMobileMenu: () => {
-            setMobileMenuOpen(false);
-          },
-          closeShortcuts: () => {
-            setShowShortcuts(false);
-          },
-          showShortcuts: () => {
-            setShowShortcuts(true);
-          },
-          setSidebarOpen: (value: unknown) => {
-            setSidebarOpen(Boolean(value));
-          },
-          setMobileMenuOpen: (value: unknown) => {
-            setMobileMenuOpen(Boolean(value));
-          },
-          setProfile: (value: unknown) => {
-            setProfile(value as ProfileId);
-          },
+          closeMobileMenu: () => { setMobileMenuOpen(false); },
+          closeShortcuts: () => { setShowShortcuts(false); },
+          showShortcuts: () => { setShowShortcuts(true); },
+          setSidebarOpen: (value: unknown) => { setSidebarOpen(Boolean(value)); },
+          setMobileMenuOpen: (value: unknown) => { setMobileMenuOpen(Boolean(value)); },
+          setProfile: (value: unknown) => { setProfile(value as ProfileId); },
           setSelectedProviders: (value: unknown) => {
             setSelectedProviders(value as string[]);
           },
-          setMaxChars: (value: unknown) => {
-            setMaxChars(Number(value));
-          },
-          setSkipCache: (value: unknown) => {
-            setSkipCache(Boolean(value));
-          },
-          setDeepResearch: (value: unknown) => {
-            setDeepResearch(Boolean(value));
-          },
-          setApiKeysOpen: (value: unknown) => {
-            setApiKeysOpen(Boolean(value));
-          },
-          setQuery: (value: unknown) => {
-            setQuery(String(value ?? ""));
-          },
-          setResult: (value: unknown) => {
-            setResult(String(value ?? ""));
-          },
-          setError: (value: unknown) => {
-            setError(String(value ?? ""));
-          },
+          setMaxChars: (value: unknown) => { setMaxChars(Number(value)); },
+          setSkipCache: (value: unknown) => { setSkipCache(Boolean(value)); },
+          setDeepResearch: (value: unknown) => { setDeepResearch(Boolean(value)); },
+          setApiKeysOpen: (value: unknown) => { setApiKeysOpen(Boolean(value)); },
+          setQuery: (value: unknown) => { setQuery(String(value ?? "")); },
+          setResult: (value: unknown) => { setResult(String(value ?? "")); },
+          setError: (value: unknown) => { setError(String(value ?? "")); },
           setProviderProgress: (value: unknown) => {
             setProviderProgress(value as ProviderProgress[]);
           },
@@ -487,39 +461,23 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
           setQualityScore: (value: unknown) => {
             setQualityScore(value === null || value === undefined ? null : Number(value));
           },
-          setParsedResults: (value: unknown) => {
-            setParsedResults(value as ProviderResult[]);
-          },
-          setSources: (value: unknown) => {
-            setSources(value as SourceLink[]);
-          },
-          setViewRaw: (value: unknown) => {
-            setViewRaw(Boolean(value));
-          },
+          setParsedResults: (value: unknown) => { setParsedResults(value as ProviderResult[]); },
+          setSources: (value: unknown) => { setSources(value as SourceLink[]); },
+          setViewRaw: (value: unknown) => { setViewRaw(Boolean(value)); },
           handleKeyChange: (key: unknown, value: unknown) => {
             handleKeyChange(key as keyof ApiKeys, String(value ?? ""));
           },
           handleProviderToggle: (providerId: unknown) => {
             handleProviderToggle(String(providerId));
           },
-          handleHistoryLoad: (entry: unknown) => {
-            handleHistoryLoad(entry as HistoryEntry);
-          },
+          handleHistoryLoad: (entry: unknown) => { handleHistoryLoad(entry as HistoryEntry); },
           handleSubmit: (event?: unknown) => {
             handleSubmit(event as React.FormEvent | undefined);
           },
-          toggleHelpful: (id: unknown) => {
-            toggleHelpful(String(id));
-          },
-          handleCopyResult: () => {
-            handleCopyResult();
-          },
-          handleCopyWithSources: () => {
-            handleCopyWithSources();
-          },
-          handleCardCopy: (value: unknown) => {
-            handleCardCopy(String(value ?? ""));
-          },
+          toggleHelpful: (id: unknown) => { toggleHelpful(String(id)); },
+          handleCopyResult: () => { handleCopyResult(); },
+          handleCopyWithSources: () => { handleCopyWithSources(); },
+          handleCardCopy: (value: unknown) => { handleCardCopy(String(value ?? "")); },
         },
       }}
     />
