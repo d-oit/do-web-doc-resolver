@@ -2,9 +2,6 @@ use super::{SemanticCache, StdResult};
 use crate::ResolverError;
 use crate::types::ResolvedResult;
 
-#[cfg(feature = "semantic-cache")]
-use {serde_json::Value, std::collections::HashMap};
-
 impl SemanticCache {
     #[cfg(feature = "semantic-cache")]
     pub async fn remove(&self, query: &str) -> StdResult<(), ResolverError> {
@@ -65,10 +62,7 @@ impl SemanticCache {
         };
 
         let metadata = &concept.metadata;
-        let is_current = metadata.get("cache_version").and_then(|v| v.as_str())
-            == Some(super::normalize::CACHE_METADATA_VERSION)
-            && metadata.get("kind").and_then(|v| v.as_str()) == Some("url");
-        if !is_current {
+        if !super::is_current_entry(metadata, "url") {
             // Legacy rows are not current entries and cannot satisfy the lookup.
             return Ok(None);
         }
@@ -130,14 +124,9 @@ impl SemanticCache {
     pub async fn has_valid_entry(&self, query: &str) -> bool {
         let key = Self::cache_key(query);
         let kind = super::normalize::key_kind(&key);
-        let is_current = |metadata: &HashMap<String, Value>, expected: &str| -> bool {
-            metadata.get("cache_version").and_then(|v| v.as_str())
-                == Some(super::normalize::CACHE_METADATA_VERSION)
-                && metadata.get("kind").and_then(|v| v.as_str()) == Some(expected)
-        };
 
         if let Ok(Some(concept)) = self.framework.get_concept(&key).await {
-            if is_current(&concept.metadata, kind) {
+            if super::is_current_entry(&concept.metadata, kind) {
                 return true;
             }
         }
@@ -154,7 +143,9 @@ impl SemanticCache {
                     continue;
                 }
                 if let Ok(Some(concept)) = self.framework.get_concept(&best_id).await {
-                    if is_current(&concept.metadata, "query") {
+                    if super::is_current_entry(&concept.metadata, "query")
+                        && super::identity::matches(query, &concept.metadata)
+                    {
                         return true;
                     }
                 }
