@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noThenProperty: SDUI if-expressions use a `then` branch key by design.
 import { action, bind, each, el, text } from "@/lib/sdui/builders";
 import type { SduiNode } from "@/lib/sdui/types";
 

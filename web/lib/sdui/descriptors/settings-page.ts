@@ -1,4 +1,5 @@
-import { action, bind, comp, each, el, text } from "@/lib/sdui/builders";
+// biome-ignore-all lint/suspicious/noThenProperty: SDUI if-expressions use a `then` branch key by design.
+import { comp, each, el, text } from "@/lib/sdui/builders";
 import type { SduiPage } from "@/lib/sdui/types";
 
 /** Configuration fields shown on the settings page (order preserved). */
