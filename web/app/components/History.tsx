@@ -75,7 +75,7 @@ export default function History({ onLoad }: HistoryProps) {
     let ignore = false;
     // Always fetch history on mount to ensure count is accurate
     // Wrapped in Promise.resolve().then() to avoid synchronous setState during render
-    Promise.resolve().then(() => fetchHistory(ignore));
+    void Promise.resolve().then(() => fetchHistory(ignore));
     return () => {
       ignore = true;
     };
@@ -138,7 +138,9 @@ export default function History({ onLoad }: HistoryProps) {
           extraCount,
         },
         actions: {
-          toggle: () => setIsOpen(!isOpen),
+          toggle: () => {
+            setIsOpen(!isOpen);
+          },
           setSearchFromEvent: (event: unknown) => {
             const target = (event as { target?: { value?: string } } | undefined)?.target;
             setSearch(target?.value ?? "");
@@ -147,7 +149,9 @@ export default function History({ onLoad }: HistoryProps) {
             setSearch("");
             searchInputRef.current?.focus();
           },
-          loadEntry: (entry: unknown) => handleLoad(entry as HistoryEntry),
+          loadEntry: (entry: unknown) => {
+            handleLoad(entry as HistoryEntry);
+          },
           deleteEntry: (id: unknown) => handleDelete(String(id)),
         },
       }}
