@@ -2,9 +2,9 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { loadApiKeys, saveApiKeys, ApiKeys, resolveKeySource } from "@/lib/keys";
+import { loadApiKeys, saveApiKeys, type ApiKeys, resolveKeySource } from "@/lib/keys";
 import { loadUIState, saveUIState, type UIState } from "@/lib/ui-state";
-import { HistoryEntry } from "@/app/components/History";
+import type { HistoryEntry } from "@/app/components/History";
 import { useCachePrewarm, useKeyboardShortcuts } from "@/app/hooks/use-home-effects";
 import {
   parseProviderResults,
@@ -14,7 +14,7 @@ import {
   type ProviderResult,
   type SourceLink,
 } from "@/lib/results";
-import { PROVIDERS, PROFILES, ProfileId, UiProvider, toApiProviderId } from "@/app/constants";
+import { PROVIDERS, PROFILES, type ProfileId, toApiProviderId } from "@/app/constants";
 import Sidebar from "@/app/components/Sidebar";
 import MainContent from "@/app/components/MainContent";
 import { KeyboardShortcutsModal } from "@/app/components/KeyboardShortcutsModal";
@@ -80,7 +80,7 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
         setShowAdvanced(ui.showAdvanced);
         const savedProfile = PROFILES.some((p) => p.id === ui.activeProfile) ? (ui.activeProfile as ProfileId) : "free";
         setProfile(savedProfile);
-        setSelectedProviders(ui.selectedProviders || []);
+        setSelectedProviders(ui.selectedProviders);
         setMaxChars(ui.maxChars || 8000);
         setSkipCache(Boolean(ui.skipCache));
         setDeepResearch(Boolean(ui.deepResearch));
@@ -152,7 +152,7 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
     localStorage.setItem(SEARCH_STORAGE_KEY, JSON.stringify(searchState));
   }, [loaded, query, result, error, resolveTime, sourceProvider, qualityScore, helpfulIds, sources]);
 
-    useCachePrewarm();
+  useCachePrewarm();
 
   const handleProviderToggle = (providerId: string) => {
     setProfile("custom");
@@ -174,9 +174,8 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
     if (!provider) return false;
     if (provider.free) return true;
     const sourceId = provider.sourceKey || provider.id;
-    const source = Object.prototype.hasOwnProperty.call(keySource, sourceId)
-      ? keySource[sourceId]
-      : undefined;
+    const sourceEntry = Object.entries(keySource).find(([key]) => key === sourceId);
+    const source = sourceEntry?.[1];
     return source === "local" || source === "server";
   }, [keySource, mistralActive]);
 
@@ -346,7 +345,9 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
     try {
       await navigator.clipboard.writeText(result);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => {
+        setCopied(false);
+      }, 2000);
     } catch (err) {
       console.error("Failed to copy:", err);
     }
@@ -472,12 +473,12 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
           },
           handleHistoryLoad: (entry: unknown) => { handleHistoryLoad(entry as HistoryEntry); },
           handleSubmit: (event?: unknown) => {
-            handleSubmit(event as React.FormEvent | undefined);
+            void handleSubmit(event as React.FormEvent | undefined);
           },
           toggleHelpful: (id: unknown) => { toggleHelpful(String(id)); },
-          handleCopyResult: () => { handleCopyResult(); },
-          handleCopyWithSources: () => { handleCopyWithSources(); },
-          handleCardCopy: (value: unknown) => { handleCardCopy(String(value ?? "")); },
+          handleCopyResult: () => { void handleCopyResult(); },
+          handleCopyWithSources: () => { void handleCopyWithSources(); },
+          handleCardCopy: (value: unknown) => { void handleCardCopy(String(value ?? "")); },
         },
       }}
     />
