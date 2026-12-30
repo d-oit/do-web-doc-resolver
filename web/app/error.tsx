@@ -1,6 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
+import { SduiNodeRenderer, type SduiComponentRegistry } from "@/app/components/SduiRenderer";
+import { BASE_COMPONENTS } from "@/app/components/SduiKit";
+import { ERROR_PAGE_NODE } from "@/lib/sdui/descriptors/error-page";
+
+const COMPONENTS: SduiComponentRegistry = BASE_COMPONENTS;
 
 export default function Error({
   error,
@@ -14,17 +19,13 @@ export default function Error({
   }, [error]);
 
   return (
-    <main className="min-h-screen bg-background text-foreground font-mono flex items-center justify-center p-8">
-      <div className="max-w-md w-full space-y-4">
-        <h1 className="text-[20px] font-bold">Something went wrong</h1>
-        <p className="text-[13px] text-text-muted">{error.message || "An unexpected error occurred."}</p>
-        <button
-          onClick={reset}
-          className="bg-accent text-background px-4 py-2 text-[13px] font-bold hover:bg-[#00cc33] min-h-[44px] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
-        >
-          Try again
-        </button>
-      </div>
-    </main>
+    <SduiNodeRenderer
+      node={ERROR_PAGE_NODE}
+      components={COMPONENTS}
+      runtime={{
+        state: { message: error.message || "An unexpected error occurred." },
+        actions: { reset },
+      }}
+    />
   );
 }
