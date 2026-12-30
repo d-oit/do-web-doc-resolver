@@ -1,4 +1,4 @@
-import { comp, each, el, text } from "@/lib/sdui/builders";
+import { comp, each, text } from "@/lib/sdui/builders";
 import type { SduiPage } from "@/lib/sdui/types";
 
 export const HELP_FAQ_ITEMS = [

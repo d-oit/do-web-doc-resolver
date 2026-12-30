@@ -1,4 +1,5 @@
-import { comp, el, text } from "@/lib/sdui/builders";
+// biome-ignore-all lint/suspicious/noThenProperty: SDUI if-expressions use a `then` branch key by design.
+import { el, text } from "@/lib/sdui/builders";
 import type { SduiNode, SduiPage } from "@/lib/sdui/types";
 
 const SIDEBAR_PROPS: Record<string, unknown> = {
