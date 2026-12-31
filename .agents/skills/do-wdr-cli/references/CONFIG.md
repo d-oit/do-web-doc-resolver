@@ -105,6 +105,8 @@ memory_size = 100
 | `DO_WDR_LOG_LEVEL` | Log level | `info` |
 | `DO_WDR_CONFIG_FILE` | Config file path | `cli/config.toml` |
 | `DO_WDR_CACHE_DIR` | Cache directory | `.cache/do-wdr` |
+| `DO_WDR_SCRIM_ENABLED` | `1` enables the sandboxed `scrim` URL renderer and `scrim_search` query provider | `0` |
+| `DO_WDR_MISTRAL_ENABLED` | `1` admits LLM-backed `mistral_websearch` into the default query cascade | `0` |
 
 ## CLI Options Override
 

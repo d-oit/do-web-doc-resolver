@@ -97,14 +97,16 @@ do-wdr cache-stats
 
 | Provider | Type | Free | Description |
 |----------|------|------|-------------|
+| `scrim_search` | Query | Yes | Scrim-backed DuckDuckGo HTML/Lite search in the ADR-019 sandbox (opt-in `DO_WDR_SCRIM_ENABLED=1`) |
 | `exa_mcp` | Query | Yes | Exa MCP (free, no key) |
 | `exa` | Query | No | Exa SDK (requires API key) |
 | `tavily` | Query | No | Tavily comprehensive search |
 | `serper` | Query | No | Google search via Serper |
 | `duckduckgo` | Query | Yes | DuckDuckGo search |
-| `mistral_websearch` | Query | No | Mistral AI search |
+| `mistral_websearch` | Query | No | Mistral AI search (opt-in `DO_WDR_MISTRAL_ENABLED=1`) |
 | `llms_txt` | URL | Yes | llms.txt structured docs |
 | `jina` | URL | Yes | Jina Reader |
+| `scrim` | URL | Yes | Scrim local JS rendering in the ADR-019 sandbox (opt-in `DO_WDR_SCRIM_ENABLED=1`) |
 | `firecrawl` | URL | No | Firecrawl extraction |
 | `direct_fetch` | URL | Yes | Direct HTML fetch |
 | `mistral_browser` | URL | No | Mistral browser agent |

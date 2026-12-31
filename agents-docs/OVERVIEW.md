@@ -41,23 +41,32 @@ Next.js web interface that:
 
 ## Provider Cascade
 
+Order shown is the default with no opt-in flags set.
+
 ### Query Input
 
-1. Exa MCP (free)
-2. Exa SDK (paid)
-3. Tavily (paid)
-4. Serper (paid)
-5. DuckDuckGo (free)
-6. Mistral (paid)
+1. Scrim Search (free, local, opt-in `DO_WDR_SCRIM_ENABLED=1`)
+2. Exa MCP (free)
+3. Exa SDK (paid)
+4. Tavily (paid)
+5. Brave / Serper / Mojeek (paid)
+6. Wikipedia (free)
+7. DuckDuckGo (free)
+8. Mistral WebSearch (paid, opt-in `DO_WDR_MISTRAL_ENABLED=1`)
 
 ### URL Input
 
 1. llms.txt probe (free)
 2. Jina Reader (free)
-3. Firecrawl (paid)
-4. Direct fetch (free)
-5. Mistral agent-browser (paid)
-6. DuckDuckGo search (free)
+3. Scrim (free, local, opt-in `DO_WDR_SCRIM_ENABLED=1`)
+4. Firecrawl (paid)
+5. Direct fetch (free)
+6. Mistral agent-browser (paid)
+7. DuckDuckGo search (free)
+
+Scrim runs inside the fail-closed sandbox in `scripts/sandbox/` (ADR-019); when the flag is unset
+both `scrim` and `scrim_search` are removed from every cascade. See
+[SCRIM_EVALUATION.md](SCRIM_EVALUATION.md) for the boundary, runtime coverage and benchmark.
 
 ## Architecture Principles
 

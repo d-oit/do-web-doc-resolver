@@ -123,12 +123,14 @@ Displays a table of providers with:
 ```
 Provider           Type    Free    Available  Description
 ────────────────────────────────────────────────────────────────────
+scrim_search       Query   Yes     No         Scrim-backed search (opt-in DO_WDR_SCRIM_ENABLED=1)
 exa_mcp            Query   Yes     Yes        Exa MCP (free, no key)
 exa_sdk            Query   No      No         Exa SDK (requires API key)
 tavily             Query   No      Yes        Tavily comprehensive search
 duckduckgo         Query   Yes     Yes        DuckDuckGo search
 llms_txt           URL     Yes     Yes        llms.txt structured docs
 jina               URL     Yes     Yes        Jina Reader
+scrim              URL     Yes     No         Scrim local JS rendering (opt-in DO_WDR_SCRIM_ENABLED=1)
 firecrawl          URL     No      No         Firecrawl extraction
 direct_fetch       URL     Yes     Yes        Direct HTML fetch
 ```

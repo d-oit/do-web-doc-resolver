@@ -14,14 +14,21 @@ The project has three test suites:
 ```
 tests/
 ├── conftest.py           # Shared fixtures
-├── test_resolve.py       # Main resolver tests
+├── test_resolve.py      # Main resolver tests
 ├── test_routing_foundation.py # Routing foundation tests
 ├── test_routing_profile_logic.py # Routing profile logic tests
 ├── test_semantic_cache.py # Semantic cache tests
 ├── test_live_api_integrations.py # Live integration tests
 ├── test_monitor_providers.py # Provider monitoring tests
+├── test_scrim.py        # Scrim + scrim_search providers and sandbox runner
+├── test_sandbox_egress.py # Scrim sandbox egress policy
+├── test_bench_scrim.py  # Scrim benchmark summariser
 └── test_synthesis_standards.py # Synthesis standards tests
 ```
+
+Scrim also has Rust and Web tests: `cli/src/providers/scrim.rs` (`cargo test --lib scrim`),
+`cli/tests/routing.rs`, `web/tests/scrim.test.ts`, and `web/tests/routing.test.ts`.
+The Docker sandbox proof is `bash scripts/sandbox/e2e_isolation.sh`.
 
 ### Running Tests
 

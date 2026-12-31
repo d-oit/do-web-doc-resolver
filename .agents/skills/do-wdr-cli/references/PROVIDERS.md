@@ -13,6 +13,30 @@ Providers are categorized by input type:
 
 ## Query Providers
 
+### scrim_search
+
+| Property | Value |
+|----------|-------|
+| Type | Query |
+| Free | Yes |
+| API Key | Not required |
+| Env | `DO_WDR_SCRIM_ENABLED=1` |
+| Description | Scrim-backed search over DuckDuckGo HTML/Lite pages rendered in the ADR-019 sandbox |
+
+**Usage:**
+```bash
+export DO_WDR_SCRIM_ENABLED=1
+do-wdr resolve "query" --provider scrim_search
+```
+
+**Notes:**
+
+- Disabled by default and absent from every cascade unless `DO_WDR_SCRIM_ENABLED=1`
+- Tries `html.duckduckgo.com/html/?q=` first, then `lite.duckduckgo.com/lite/?q=`
+- Requires Docker and the built sandbox images in `scripts/sandbox/`
+
+---
+
 ### exa_mcp
 
 | Property | Value |
@@ -29,6 +53,7 @@ do-wdr resolve "query" --provider exa_mcp
 ```
 
 **Notes:**
+
 - Always tried first for queries (free)
 - No API key needed
 - Uses MCP protocol for semantic search
@@ -52,6 +77,7 @@ do-wdr resolve "query" --provider exa_sdk
 ```
 
 **Notes:**
+
 - Used as fallback when exa_mcp returns insufficient results
 - Supports highlights and content extraction
 - Requires API key
@@ -75,6 +101,7 @@ do-wdr resolve "query" --provider tavily
 ```
 
 **Notes:**
+
 - Good for comprehensive results
 - Returns context along with results
 - Free tier: 1000 requests/month
@@ -98,6 +125,7 @@ do-wdr resolve "query" --provider serper
 ```
 
 **Notes:**
+
 - Direct Google search results
 - Free tier: 2500 credits
 
@@ -119,6 +147,7 @@ do-wdr resolve "query" --provider duckduckgo
 ```
 
 **Notes:**
+
 - Always available (no API key)
 - Good fallback when other providers fail
 - Moderate rate limits
@@ -142,6 +171,7 @@ do-wdr resolve "query" --provider mistral_websearch
 ```
 
 **Notes:**
+
 - AI-powered search
 - Good for complex queries
 - Free tier available
@@ -149,6 +179,30 @@ do-wdr resolve "query" --provider mistral_websearch
 ---
 
 ## URL Providers
+
+### scrim
+
+| Property | Value |
+|----------|-------|
+| Type | URL |
+| Free | Yes |
+| API Key | Not required |
+| Env | `DO_WDR_SCRIM_ENABLED=1` |
+| Description | Local JavaScript rendering with Scrim inside the fail-closed ADR-019 sandbox |
+
+**Usage:**
+```bash
+export DO_WDR_SCRIM_ENABLED=1
+do-wdr resolve "https://example.com" --provider scrim
+```
+
+**Notes:**
+
+- Disabled by default and absent from every cascade unless `DO_WDR_SCRIM_ENABLED=1`
+- Uses `docker compose -f scripts/sandbox/compose.yaml run --rm -T scrim fetch <url> --dump markdown`
+- 60s deadline, 5 MiB output cap, curated environment (no host credentials)
+
+---
 
 ### llms_txt
 
@@ -166,6 +220,7 @@ do-wdr resolve "https://example.com" --provider llms_txt
 ```
 
 **Notes:**
+
 - Always tried first for URLs (free)
 - Looks for llms.txt at site root
 - Returns structured documentation if available
@@ -188,6 +243,7 @@ do-wdr resolve "https://example.com" --provider jina
 ```
 
 **Notes:**
+
 - Free tier: 20 requests/minute
 - Converts any URL to markdown
 - Good for documentation sites
@@ -211,6 +267,7 @@ do-wdr resolve "https://example.com" --provider firecrawl
 ```
 
 **Notes:**
+
 - Handles JavaScript-rendered pages
 - Free tier: 500 requests/month
 - Best for complex pages
@@ -233,6 +290,7 @@ do-wdr resolve "https://example.com" --provider direct_fetch
 ```
 
 **Notes:**
+
 - Basic fallback for simple pages
 - No JavaScript support
 - Always available
@@ -256,6 +314,7 @@ do-wdr resolve "https://example.com" --provider mistral_browser
 ```
 
 **Notes:**
+
 - AI-powered browser automation
 - Handles complex interactions
 - Used when other methods fail
@@ -278,6 +337,7 @@ do-wdr resolve "https://example.com/doc.pdf" --provider docling
 ```
 
 **Notes:**
+
 - Handles various document formats
 - Good for PDFs and structured documents
 
@@ -299,6 +359,7 @@ do-wdr resolve "https://example.com/image.png" --provider ocr
 ```
 
 **Notes:**
+
 - Extracts text from images
 - Good for screenshots and scanned documents
 
@@ -308,20 +369,22 @@ do-wdr resolve "https://example.com/image.png" --provider ocr
 
 ### Query Resolution
 
-1. `exa_mcp` (free)
-2. `exa_sdk` (paid)
-3. `tavily` (paid)
-4. `serper` (paid)
-5. `duckduckgo` (free)
-6. `mistral_websearch` (paid)
+1. `scrim_search` (free, local, opt-in `DO_WDR_SCRIM_ENABLED=1`)
+2. `exa_mcp` (free)
+3. `exa_sdk` (paid)
+4. `tavily` (paid)
+5. `mistral_websearch` (paid, opt-in `DO_WDR_MISTRAL_ENABLED=1`)
+6. `serper` (paid)
+7. `duckduckgo` (free)
 
 ### URL Resolution
 
 1. `llms_txt` (free)
 2. `jina` (free)
-3. `firecrawl` (paid)
-4. `direct_fetch` (free)
-5. `mistral_browser` (paid)
+3. `scrim` (free, local, opt-in `DO_WDR_SCRIM_ENABLED=1`)
+4. `firecrawl` (paid)
+5. `direct_fetch` (free)
+6. `mistral_browser` (paid)
 
 ## Skipping Providers
 
