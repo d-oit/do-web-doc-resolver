@@ -34,6 +34,7 @@ export interface CascadeObserver {
 
 function queryProviderFn(provider: string): ProviderFn | null {
   const {
+    scrim_search,
     exa_mcp,
     exa,
     serper,
@@ -45,6 +46,8 @@ function queryProviderFn(provider: string): ProviderFn | null {
     mistral_websearch,
   } = queryProviders;
   switch (provider) {
+    case "scrim_search":
+      return scrim_search ?? null;
     case "exa_mcp":
       return exa_mcp ?? null;
     case "exa":
@@ -69,8 +72,10 @@ function queryProviderFn(provider: string): ProviderFn | null {
 }
 
 function urlProviderFn(provider: string): ProviderFn | null {
-  const { llms_txt, jina, firecrawl, direct_fetch, mistral_browser } = urlProviders;
+  const { scrim, llms_txt, jina, firecrawl, direct_fetch, mistral_browser } = urlProviders;
   switch (provider) {
+    case "scrim":
+      return scrim ?? null;
     case "llms_txt":
       return llms_txt ?? null;
     case "jina":

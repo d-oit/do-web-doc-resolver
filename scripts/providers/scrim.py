@@ -8,9 +8,9 @@ own, so this adapter never runs it on the host: it runs the pinned build through
 CONNECT proxy. Whatever a page tries to load — a private address, a metadata endpoint, the host —
 the proxy refuses, and the container has no other route out.
 
-The provider is opt-in and appears in no default cascade: ``DO_WDR_SCRIM_ENABLED=1`` enables it, and
-its position stays provisional until the committed benchmark decides it
-(``agents-docs/SCRIM_EVALUATION.md``). A missing sandbox is a structured skip, never a crash.
+The provider is opt-in: ``DO_WDR_SCRIM_ENABLED=1`` enables it. When enabled it joins the
+default URL cascade ahead of paid/LLM providers (see ``scripts/routing.py``); when disabled it
+is absent from every default cascade. A missing sandbox is a structured skip, never a crash.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import logging
 import os
 import time
 
-from scripts.constants import MAX_CHARS, MIN_CHARS
+from scripts.constants import MAX_CHARS, MIN_CHARS, scrim_enabled
 from scripts.models import ResolvedResult
 from scripts.sandbox.runner import SandboxUnavailable, run_scrim
 from scripts.utils import _get_from_cache, _save_to_cache, is_safe_url
@@ -29,11 +29,6 @@ logger = logging.getLogger(__name__)
 
 SCRIM_TIMEOUT_SECONDS = float(os.getenv("SCRIM_TIMEOUT", "60"))
 SCRIM_MAX_OUTPUT_BYTES = int(os.getenv("SCRIM_MAX_OUTPUT_BYTES", str(5 * 1024 * 1024)))
-
-
-def scrim_enabled() -> bool:
-    """Scrim is opt-in: the adapter is inert unless explicitly enabled."""
-    return os.getenv("DO_WDR_SCRIM_ENABLED", "0") == "1"
 
 
 def resolve_with_scrim(url: str, max_chars: int = MAX_CHARS) -> ResolvedResult | None:

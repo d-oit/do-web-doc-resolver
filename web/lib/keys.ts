@@ -35,5 +35,6 @@ export function resolveKeySource(
     exa_mcp: "free",
     wikipedia: "free",
     duckduckgo: "free",
+    scrim_search: serverStatus.scrim ? "server" : "none",
   };
 }

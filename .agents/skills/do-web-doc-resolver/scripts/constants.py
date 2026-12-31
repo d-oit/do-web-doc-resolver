@@ -73,6 +73,8 @@ TIERED_TTL: dict[str, int] = {
     "jina": 7200,
     "mistral": 28800,
     "duckduckgo": 3600,
+    "scrim": 3600,
+    "scrim_search": 3600,
     "brave": 7200,
     "mojeek": 7200,
     "wikipedia": 3600,
@@ -138,6 +140,18 @@ PROVIDER_TIERS: dict[str, FetchTier] = {
     "visual_clip": FetchTier.PAID_LITE,
     "stealth": FetchTier.STEALTH,
     "mistral_browser": FetchTier.PAID_BROWSER,
-    # Opt-in local JS renderer; provisional tier until the committed benchmark decides its place
-    "scrim": FetchTier.PAID_BROWSER,
+    # Opt-in local JS renderer and scrim-backed search; local, zero API cost, so they
+    # share the free tier and run ahead of paid/LLM providers when enabled.
+    "scrim": FetchTier.FREE_SEARCH,
+    "scrim_search": FetchTier.FREE_SEARCH,
 }
+
+
+def scrim_enabled() -> bool:
+    """True when the sandboxed Scrim renderer is explicitly enabled."""
+    return os.getenv("DO_WDR_SCRIM_ENABLED", "0") == "1"
+
+
+def mistral_llm_enabled() -> bool:
+    """True when LLM-backed Mistral web search is explicitly enabled."""
+    return os.getenv("DO_WDR_MISTRAL_ENABLED", "0") == "1"

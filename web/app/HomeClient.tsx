@@ -14,7 +14,13 @@ import {
   type ProviderResult,
   type SourceLink,
 } from "@/lib/results";
-import { PROVIDERS, PROFILES, type ProfileId, toApiProviderId } from "@/app/constants";
+import {
+  PROVIDERS,
+  PROFILES,
+  type ProfileId,
+  profileProviderIds,
+  toApiProviderId,
+} from "@/app/constants";
 import Sidebar from "@/app/components/Sidebar";
 import MainContent from "@/app/components/MainContent";
 import { KeyboardShortcutsModal } from "@/app/components/KeyboardShortcutsModal";
@@ -157,8 +163,7 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
   const handleProviderToggle = (providerId: string) => {
     setProfile("custom");
     setSelectedProviders((prev) => {
-      const profileDefaults = PROFILES.find((p) => p.id === profile)?.providers || [];
-      const base = prev.length > 0 ? prev : profileDefaults;
+      const base = prev.length > 0 ? prev : profileProviderIds(profile, scrimAvailable);
       return base.includes(providerId)
         ? base.filter((p) => p !== providerId)
         : [...base, providerId];
@@ -172,6 +177,7 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
     if (providerId === "duckduckgo" && mistralActive) return false;
     const provider = PROVIDERS.find((p) => p.id === providerId);
     if (!provider) return false;
+    if (provider.id === "scrim_search") return keySource.scrim_search === "server";
     if (provider.free) return true;
     const sourceId = provider.sourceKey || provider.id;
     const sourceEntry = Object.entries(keySource).find(([key]) => key === sourceId);
@@ -180,7 +186,11 @@ export default function HomeClient({ descriptor }: { descriptor: SduiPage }) {
   }, [keySource, mistralActive]);
 
   // Providers from current profile (used as visual default when no manual selection)
-  const profileProviders = useMemo(() => PROFILES.find(p => p.id === profile)?.providers || [], [profile]);
+  const scrimAvailable = keySource.scrim_search === "server";
+  const profileProviders = useMemo(
+    () => profileProviderIds(profile, scrimAvailable),
+    [profile, scrimAvailable]
+  );
   const baseProviders = useMemo(() => profile === "custom" ? selectedProviders : selectedProviders.length > 0 ? selectedProviders : profileProviders, [profile, selectedProviders, profileProviders]);
   const activeProviders = useMemo(() => baseProviders.filter((id) => isProviderAvailable(id)), [baseProviders, isProviderAvailable]);
   const requestProviders = useMemo(() => activeProviders.map((id) => toApiProviderId(id)), [activeProviders]);

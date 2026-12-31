@@ -55,13 +55,13 @@ The resolver queries providers in priority tiers and halts upon receiving a resp
 ### Query Cascade Order
 
 1. **Semantic Cache**: Local SQLite vector cache (`sqlite-vec`).
-2. **Free Search Tier**: Exa MCP, Wikipedia, DuckDuckGo.
-3. **Paid Search Tier**: Exa SDK, Tavily, Brave, Serper, Mojeek, Mistral WebSearch.
+2. **Free Search Tier**: Scrim Search (opt-in, local), Exa MCP, Wikipedia, DuckDuckGo.
+3. **Paid Search Tier**: Exa SDK, Tavily, Brave, Serper, Mojeek, Mistral WebSearch (opt-in).
 
 ### URL Cascade Order
 
 1. **Semantic Cache**: Local vector lookup.
-2. **Free Static & Lite Tier**: `llms.txt` discovery, Jina Reader, Firecrawl, direct HTTP fetch.
+2. **Free Static & Lite Tier**: `llms.txt` discovery, Jina Reader, Firecrawl, direct HTTP fetch, Scrim (opt-in, local).
 3. **Browser Tier**: Mistral Browser.
 4. **Visual Tier**: CLIP-based visual resolution for scanned PDFs and JS-heavy pages.
 
@@ -70,9 +70,12 @@ attempts are made, whether paid providers may run, and the total latency ceiling
 a quality score decides whether the cascade stops early or falls through to the
 next provider. Paid tiers only activate when the matching API key is present.
 
-An additional **local JS-rendering provider** (`scrim`, opt-in via
-`DO_WDR_SCRIM_ENABLED=1`) is registered but excluded from the default cascade
-pending a committed benchmark. It runs the pinned
+An additional **local JS-rendering provider** (`scrim`) and **Scrim-backed web
+search provider** (`scrim_search`) are opt-in via `DO_WDR_SCRIM_ENABLED=1`.
+When enabled they join the default cascades ahead of paid/LLM providers (Scrim
+Search first for queries, Scrim before paid browser extraction for URLs); when
+disabled they are absent from every cascade. ML-backed Mistral WebSearch is
+opt-in via `DO_WDR_MISTRAL_ENABLED=1`. They run the pinned
 [scrim fork](https://github.com/d-oit/scrim) build inside the disposable,
 fail-closed egress sandbox in [`scripts/sandbox/`](scripts/sandbox/README.md) —
 never on the host. See `agents-docs/SCRIM_EVALUATION.md` for the boundary and

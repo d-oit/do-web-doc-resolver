@@ -39,6 +39,9 @@ impl QueryCascade {
             ProviderType::MistralWebSearch => {
                 try_provider!(self.mistral_ws, query, exa_limit, "mistral_websearch")
             }
+            ProviderType::ScrimSearch => {
+                try_provider!(self.scrim_search, query, exa_limit, "scrim_search")
+            }
             _ => Err(ResolverError::Provider(format!(
                 "Invalid query provider: {provider_type}"
             ))),

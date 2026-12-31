@@ -12,7 +12,7 @@ use crate::metrics::ResolveMetrics;
 use crate::negative_cache::NegativeCache;
 use crate::providers::rate_limiter::RateLimiterRegistry;
 use crate::providers::{DirectFetchProvider, DoclingProvider, MistralBrowserProvider, OcrProvider};
-use crate::providers::{FirecrawlProvider, JinaProvider, LlmsTxtProvider};
+use crate::providers::{FirecrawlProvider, JinaProvider, LlmsTxtProvider, ScrimProvider};
 use crate::quality::score_content;
 use crate::routing::{ResolutionBudget, plan_provider_order};
 use crate::routing_memory::{Outcome, RoutingMemory};
@@ -35,6 +35,7 @@ pub struct UrlCascade {
     pub(crate) firecrawl: FirecrawlProvider,
     pub(crate) direct_fetch: DirectFetchProvider,
     pub(crate) mistral_browser: MistralBrowserProvider,
+    pub(crate) scrim: ScrimProvider,
 }
 
 impl UrlCascade {
@@ -48,6 +49,7 @@ impl UrlCascade {
             firecrawl: FirecrawlProvider::new(),
             direct_fetch: DirectFetchProvider::new(),
             mistral_browser: MistralBrowserProvider::new(),
+            scrim: ScrimProvider::new(),
         }
     }
 

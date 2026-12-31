@@ -87,12 +87,14 @@ result = resolve("Python web frameworks")
 ### Query Resolution Cascade
 
 1. Cache check (24h TTL)
-2. Exa MCP (FREE, no API key)
-3. Exa SDK (paid, EXA_API_KEY)
-4. Tavily (paid, TAVILY_API_KEY)
-5. Serper (paid, SERPER_API_KEY)
-6. DuckDuckGo (FREE, no API key)
-7. Mistral Web Search (paid, MISTRAL_API_KEY)
+2. Scrim Search (FREE, local, opt-in `DO_WDR_SCRIM_ENABLED=1`)
+3. Exa MCP (FREE, no API key)
+4. Exa SDK (paid, EXA_API_KEY)
+5. Tavily (paid, TAVILY_API_KEY)
+6. Brave / Serper / Mojeek (paid, API keys)
+7. Wikipedia (FREE, no API key)
+8. DuckDuckGo (FREE, no API key)
+9. Mistral Web Search (paid, LLM, opt-in `DO_WDR_MISTRAL_ENABLED=1`)
 
 ### URL Resolution Cascade
 
@@ -100,10 +102,11 @@ result = resolve("Python web frameworks")
 2. Special file type detection (.pdf, .docx, .pptx → Docling; .png, .jpg, .jpeg → OCR)
 3. llms.txt probe (FREE)
 4. Jina Reader (FREE)
-5. Firecrawl (paid, FIRECRAWL_API_KEY)
-6. Direct HTTP fetch (FREE)
-7. Mistral Browser (paid, MISTRAL_API_KEY)
-8. DuckDuckGo fallback (FREE)
+5. Scrim (FREE, local, opt-in `DO_WDR_SCRIM_ENABLED=1`)
+6. Firecrawl (paid, FIRECRAWL_API_KEY)
+7. Direct HTTP fetch (FREE)
+8. Mistral Browser (paid, MISTRAL_API_KEY)
+9. DuckDuckGo fallback (FREE)
 
 ## Available Providers
 
@@ -114,12 +117,14 @@ result = resolve("Python web frameworks")
 | `tavily` | Query | No | Tavily comprehensive search |
 | `serper` | Query | No | Google search via Serper |
 | `duckduckgo` | Query | Yes | DuckDuckGo search |
-| `mistral_websearch` | Query | No | Mistral AI search |
+| `scrim_search` | Query | Yes | Scrim-backed search via sandboxed DuckDuckGo HTML pages (opt-in `DO_WDR_SCRIM_ENABLED=1`) |
+| `mistral_websearch` | Query | No | Mistral AI search (opt-in `DO_WDR_MISTRAL_ENABLED=1`) |
 | `llms_txt` | URL | Yes | llms.txt structured docs |
 | `jina` | URL | Yes | Jina Reader |
 | `firecrawl` | URL | No | Firecrawl extraction |
 | `direct_fetch` | URL | Yes | Direct HTML fetch |
 | `mistral_browser` | URL | No | Mistral browser agent |
+| `scrim` | URL | Yes | Scrim local JS rendering in the ADR-019 sandbox (opt-in `DO_WDR_SCRIM_ENABLED=1`) |
 | `docling` | URL | No | Docling document processing |
 | `ocr` | URL | No | OCR text extraction |
 

@@ -10,16 +10,23 @@ must show before the provider earns a place in a cascade.
 
 ## What the provider is
 
-`scripts/providers/scrim.py`, registered as `ProviderType.SCRIM` and reachable through
-`resolve_direct(..., ProviderType.SCRIM)` and the Python CLI's `--provider scrim` (`choices` come
-from `ProviderType`). The Rust CLI keeps its own, smaller provider set and does not expose scrim.
-The provider appears in **no** default cascade order: `PROVIDER_TIERS` carries a provisional
-`PAID_BROWSER` tier so a user who selects it explicitly gets a deterministic position, and routing
-profiles are untouched.
+`scripts/providers/scrim.py` (URL rendering), registered as `ProviderType.SCRIM`, and
+`scripts/providers/scrim_search.py` (web search over DuckDuckGo HTML/Lite pages rendered by Scrim),
+registered as `ProviderType.SCRIM_SEARCH`. Both are reachable through `resolve_direct(...)` and the
+Python CLI's `--provider scrim` / `--provider scrim_search`. The Rust CLI exposes the same pair as
+`ScrimProvider`/`ScrimSearchProvider` (`cli/src/providers/scrim.rs`), and the web runtime uses
+`web/lib/resolvers/scrim.ts` + `scrim-sandbox.ts` for `scrim_search`.
+
+Both providers are opt-in. When `DO_WDR_SCRIM_ENABLED=1` they are added to the default cascades
+ahead of paid/LLM providers (`scrim_search` first for queries; `scrim` ahead of paid browser
+extraction for URLs). When the flag is unset they are removed from every default cascade in all
+three runtimes. `PROVIDER_TIERS` puts both in `FetchTier.FREE_SEARCH` because they run locally with
+zero API cost. Mistral WebSearch (LLM) is opt-in via `DO_WDR_MISTRAL_ENABLED=1`.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `DO_WDR_SCRIM_ENABLED` | `0` | The only switch that makes the adapter do anything. |
+| `DO_WDR_SCRIM_ENABLED` | `0` | `1` enables `scrim` and `scrim_search` in the cascades. |
+| `DO_WDR_MISTRAL_ENABLED` | `0` | `1` adds Mistral WebSearch (LLM) to the default query cascade. |
 | `SCRIM_TIMEOUT` | `60` | Seconds of wall clock before the sandbox process is killed. |
 | `SCRIM_MAX_OUTPUT_BYTES` | `5242880` | Output cap; crossing it fails the attempt instead of silently truncating. |
 
@@ -137,8 +144,9 @@ sandbox images were built from pinned fork commit `55cc80c`, and
 
 ### Tier / position decision
 
-`scrim` keeps its provisional `PAID_BROWSER` entry in `PROVIDER_TIERS` and stays **out of every
-default cascade order**. The local results justify opt-in use, but the ADR requires the
-`mistral_browser` comparison before any cascade promotion, and that column is missing for auth
-reasons. Rerun `python scripts/bench_scrim.py` with a valid `MISTRAL_API_KEY`; if scrim holds its
-advantage there, promotion can be committed from that run.
+`scrim` and `scrim_search` use `FetchTier.FREE_SEARCH` in `PROVIDER_TIERS` and join the default
+cascades whenever `DO_WDR_SCRIM_ENABLED=1` is set (and are absent otherwise). They run ahead of
+paid/LLM providers, so an enabled sandbox uses local rendering and local search before any paid
+provider. The `mistral_browser` comparison column is still missing from the benchmark (auth), so
+the Mistral column in the table above remains unmeasured; rerun `python scripts/bench_scrim.py` with
+a valid `MISTRAL_API_KEY` to fill it.
