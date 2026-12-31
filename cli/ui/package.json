@@ -23,12 +23,5 @@
     "storybook": "^8.6.19",
     "stylelint": "^16.0.0",
     "stylelint-config-standard": "^36.0.0"
-  },
-  "pnpm": {
-    "overrides": {
-      "uuid": "11.1.1",
-      "fast-uri": "^3.1.8",
-      "js-yaml": "^4.3.3"
-    }
   }
 }
