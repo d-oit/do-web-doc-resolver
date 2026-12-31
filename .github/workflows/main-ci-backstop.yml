@@ -1,0 +1,47 @@
+name: Main CI backstop
+
+# Dependabot auto-merge uses GITHUB_TOKEN. GitHub suppresses push-triggered
+# workflows for that token, so CI and CI UI can be missing on main after an
+# auto-merged dependency PR. Dispatch both workflows when the main tip has no
+# run yet. The short age guard lets normal push-triggered runs start first.
+on: # yamllint disable-line rule:truthy
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: main-ci-backstop
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: Dispatch missing main CI runs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch CI and CI UI for an untested main tip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq '.sha')"
+          committed_at="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq '.commit.committer.date')"
+          age="$(( $(date -u +%s) - $(date -u -d "$committed_at" +%s) ))"
+          if [ "$age" -lt 120 ]; then
+            echo "main tip ${sha} is ${age}s old; letting push-triggered runs start"
+            exit 0
+          fi
+          for workflow in ci.yml ci-ui.yml; do
+            runs_url="repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/runs"
+            count="$(gh api "${runs_url}?head_sha=${sha}&per_page=1" --jq '.total_count')"
+            if [ "$count" -eq 0 ]; then
+              gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref main
+              echo "dispatched ${workflow} for ${sha}"
+            else
+              echo "${workflow} already has ${count} run(s) for ${sha}"
+            fi
+          done
