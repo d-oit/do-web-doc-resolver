@@ -26,6 +26,14 @@ use {chaotic_semantic_memory::prelude::*, std::collections::HashMap, std::sync::
 // Use std::result::Result explicitly to avoid conflict with chaotic_semantic_memory::Result
 type StdResult<T, E> = std::result::Result<T, E>;
 
+/// True when cached metadata is a current row of `kind` for its key version.
+#[cfg(feature = "semantic-cache")]
+pub(crate) fn is_current_entry(metadata: &HashMap<String, serde_json::Value>, kind: &str) -> bool {
+    metadata.get("cache_version").and_then(|v| v.as_str())
+        == Some(normalize::metadata_version(kind))
+        && metadata.get("kind").and_then(|v| v.as_str()) == Some(kind)
+}
+
 /// Cache entry stored in semantic memory
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CacheEntry {
@@ -142,6 +150,10 @@ impl Default for SemanticCacheConfig {
     }
 }
 
+#[cfg(feature = "semantic-cache")]
+mod identity;
+#[cfg(all(test, feature = "semantic-cache"))]
+mod identity_tests;
 #[cfg(test)]
 mod legacy_tests;
 mod lookup;
