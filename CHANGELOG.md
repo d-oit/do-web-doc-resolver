@@ -1,3 +1,13 @@
+## [0.7.1] - 2026-12-31
+
+### Fixed
+
+- prevent pnpm override drift and run main CI after auto-merge
+
+### Dependencies
+
+- bump js-yaml from 4.3.2 to 4.3.3 in /cli/ui in the npm_and_yarn group across 1 directory (#851)
+
 ## [0.7.0] - 2026-12-31
 
 ### Added
