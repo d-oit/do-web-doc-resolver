@@ -23,15 +23,15 @@ Free-first, quality-gated cascade with explicit routing budgets and provider pro
 - Primary consumers: coding agents and LLM toolchains that call the resolver for documentation lookups, search-backed context gathering, and page extraction.
 - Secondary human surface: the Next.js web UI (`web/`) for entering URLs/queries, choosing profiles and providers, pasting API keys, inspecting provider progress/quality scores/sources, and saving session history.
 - Three runtimes kept in parity: Python (`scripts/`), Rust CLI (`cli/`, binary `do-wdr`), and the web UI (`web/`).
-- Providers: `llms.txt` discovery, Jina Reader, Firecrawl, direct HTTP fetch, Mistral (search/browser), Exa MCP/SDK, Tavily, Brave, Serper, Mojeek, DuckDuckGo, Wikipedia, and an opt-in fail-closed `scrim` local JS renderer.
+- Providers: `llms.txt` discovery, Jina Reader, Firecrawl, direct HTTP fetch, Mistral (search/browser), Exa MCP/SDK, Tavily, Brave, Serper, Mojeek, DuckDuckGo, Wikipedia, and the opt-in fail-closed `scrim` local JS renderer and `scrim_search` local search (`DO_WDR_SCRIM_ENABLED=1`). Mistral WebSearch is opt-in via `DO_WDR_MISTRAL_ENABLED=1`.
 - Routing budget profiles: `free`, `fast`, `balanced`, `quality`.
 - Config via environment variables or `config.toml`; keys via `web/lib/keys.ts` with server env fallback.
 - Deployed web demo on Vercel; CLI distributed as a Rust binary and Python package.
 
 ## Capabilities and Constraints
 
-- URL resolution: `llms.txt` discovery, Jina Reader, Firecrawl, direct HTTP fetch, Mistral Browser, DuckDuckGo search fallback, optional scrim.
-- Query resolution: Exa MCP, Exa SDK, Tavily, Brave, Serper, Mojeek, Mistral WebSearch, Wikipedia, DuckDuckGo.
+- URL resolution: `llms.txt` discovery, Jina Reader, Firecrawl, direct HTTP fetch, Mistral Browser, DuckDuckGo search fallback, optional opt-in `scrim`.
+- Query resolution: Exa MCP, Exa SDK, Tavily, Brave, Serper, Mojeek, Mistral WebSearch (opt-in), Wikipedia, DuckDuckGo, optional opt-in `scrim_search`.
 - Semantic cache backed by local SQLite + `sqlite-vec`; exact and semantic lookup; Rust `--cache-only` and `--skip-cache` flags for offline runs.
 - Quality scoring with thresholds (noise, jargon, minimum characters) gating cascade early exit; circuit breakers; configurable retries.
 - Rust CLI `--cache-only` (URL only, no provider calls, nonzero on miss) and `--skip-cache` (skip cache reads and startup pre-warming).

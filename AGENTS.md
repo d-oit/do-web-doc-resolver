@@ -55,6 +55,7 @@ Detailed reference material in `agents-docs/`:
 | Reference Index | `agents-docs/README.md` | Index for this directory |
 | Releases | `agents-docs/RELEASES.md` | Release process |
 | Routing | `agents-docs/ROUTING.md` | Context-aware routing, outcomes, migration, evaluation |
+| Scrim Evaluation | `agents-docs/SCRIM_EVALUATION.md` | Opt-in Scrim rendering/search, sandbox boundary, benchmarks |
 | Discovery | `agents-docs/DISCOVERY.md` | Alternative-source strategies, provenance, verification, benchmark |
 | Semantic Health | `agents-docs/SEMANTIC_HEALTH.md` | Current semantic health summary |
 | Semantic Health — June 2026 | `agents-docs/SEMANTIC_HEALTH_2026_06.md` | June 2026 archive |

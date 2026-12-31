@@ -31,6 +31,8 @@ Exa MCP, Jina Reader, Wikipedia, DuckDuckGo, and direct fetch are always availab
 | `DO_WDR_CACHE_TTL_JINA` | `7200` | Jina specific TTL |
 | `DO_WDR_CACHE_TTL_DUCKDUCKGO` | `3600` | DuckDuckGo specific TTL |
 | `DO_WDR_CACHE_TTL_LLMS_TXT` | `28800` | LLMS_TXT specific TTL |
+| `DO_WDR_CACHE_TTL_SCRIM` | `3600` | Scrim specific TTL |
+| `DO_WDR_CACHE_TTL_SCRIM_SEARCH` | `3600` | Scrim search specific TTL |
 | `DO_WDR_CACHE_TTL_SYNTHESIS` | `43200` | Synthesis specific TTL |
 | `DO_WDR_CACHE_TTL_DEFAULT` | `3600` | Tiered fallback TTL |
 
@@ -48,6 +50,16 @@ no LLM API.
 | `DO_WDR_MISTRAL_ENABLED` | `0` | `1` adds Mistral WebSearch (LLM) to the default query cascade |
 | `SCRIM_TIMEOUT` | `60` | Seconds before the sandboxed browser is killed |
 | `SCRIM_MAX_OUTPUT_BYTES` | `5242880` | Output cap; exceeding it fails the attempt instead of truncating |
+
+- `scrim_search` renders `html.duckduckgo.com/html/?q=` first and falls back to
+  `lite.duckduckgo.com/lite/?q=`; the per-engine search timeout is
+  `min(SCRIM_TIMEOUT, 20)` seconds.
+- `scrim` cache TTL defaults to `3600` seconds (both providers); in the Rust CLI
+  they use the `llms_txt` TTL slot (`28800` seconds), in the web UI the shared
+  24-hour cache TTL.
+- In the web UI, `scrimAvailable()` additionally requires `VERCEL != 1` and a
+  `scripts/sandbox/compose.yaml` file; `/api/key-status` reports `scrim` as a
+  boolean.
 
 The sandbox must be built once (`docker compose -f scripts/sandbox/compose.yaml build`) and needs a
 Docker Engine that accepts `gateway_mode_ipv4/ipv6: isolated`; an engine that rejects it fails

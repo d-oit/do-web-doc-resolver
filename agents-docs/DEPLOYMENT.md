@@ -38,7 +38,9 @@ Set in Vercel dashboard:
 - `RECORDS_MAX_SIZE`: Max in-memory records kept (default `100`)
 - `RECORDS_TTL_DAYS`: Records older than this are dropped (default `30`)
 - `WEB_RESOLVER_MAX_CHARS`: Max characters in resolved content (default `8000`)
-- `EXA_API_KEY` / `TAVILY_API_KEY` / `SERPER_API_KEY` / `FIRECRAWL_API_KEY` / `MISTRAL_API_KEY`: optional provider keys (free providers work without keys)
+- `EXA_API_KEY` / `TAVILY_API_KEY` / `SERPER_API_KEY` / `BRAVE_API_KEY` / `MOJEEK_API_KEY` / `FIRECRAWL_API_KEY` / `MISTRAL_API_KEY`: optional provider keys (free providers work without keys)
+- `DO_WDR_SCRIM_ENABLED`: `1` enables local Scrim rendering/search (`scrim`/`scrim_search`). Vercel Functions have no Docker daemon, so the web runtime skips Scrim there (`scrimAvailable()` is false when `VERCEL=1`); use it on a Docker host (see Docker/self-hosted below).
+- `DO_WDR_MISTRAL_ENABLED`: `1` admits LLM-backed Mistral WebSearch into the default query cascade (default `0`).
 
 ### 2. Docker (Backend)
 

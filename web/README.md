@@ -27,9 +27,10 @@ The resolver runs through a cascade of providers:
 
 1. **llms.txt** (free) — Structured docs from `/llms.txt` endpoint
 2. **Jina Reader** (free) — Web-to-markdown conversion
-3. **Firecrawl** (requires API key) — Deep extraction with JS rendering
-4. **Direct Fetch** (free) — Basic HTML extraction
-5. **Mistral** (requires API key) — AI-powered browser extraction
+3. **Scrim** (free, opt-in `DO_WDR_SCRIM_ENABLED=1`) — Local headless browser rendering; skipped on Vercel serverless
+4. **Firecrawl** (requires API key) — Deep extraction with JS rendering
+5. **Direct Fetch** (free) — Basic HTML extraction
+6. **Mistral** (requires API key) — AI-powered browser extraction
 
 ### Resolving Queries
 
@@ -97,6 +98,27 @@ After a successful resolution:
 | `RATE_LIMIT_GLOBAL_MAX` | No | Shared global provider requests per minute (all clients) | `600` |
 
 **Note**: All API keys are optional. The resolver works with free providers (Jina Reader, Wikipedia, DuckDuckGo, direct fetch). Scrim-backed free search and local JS rendering run only when `DO_WDR_SCRIM_ENABLED=1` and a Docker host with the sandbox in `scripts/sandbox/` is available; on Vercel serverless they are skipped.
+
+### Scrim (opt-in, local)
+
+When `DO_WDR_SCRIM_ENABLED=1` and `scrimAvailable()` is true (not `VERCEL=1` and
+`scripts/sandbox/compose.yaml` present), the web runtime adds `scrim_search` first to
+the query cascade and `scrim` after `jina` in the URL cascade. Both run
+`docker compose -f scripts/sandbox/compose.yaml run --rm -T scrim ...` via
+`web/lib/resolvers/scrim-sandbox.ts` with a curated environment, a 60s timeout and a
+5 MiB output cap. `/api/key-status` reports `scrim` as a boolean.
+
+- `scrim_search` renders DuckDuckGo HTML (`html.duckduckgo.com/html/?q=`) and falls back to
+  DuckDuckGo Lite (`lite.duckduckgo.com/lite/?q=`), then formats results as Markdown.
+- `scrim` renders a URL via `scrim fetch <url> --dump markdown`; results under
+  `WEB_RESOLVER_MIN_CHARS` are discarded so the next provider runs.
+- Mistral WebSearch (LLM) stays out of the default query cascade unless `DO_WDR_MISTRAL_ENABLED=1`.
+
+Build the sandbox images once before enabling it:
+
+```bash
+docker compose -f scripts/sandbox/compose.yaml build
+```
 
 ### Rate limiting
 

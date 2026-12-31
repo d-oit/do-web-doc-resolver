@@ -1,9 +1,10 @@
 # Scrim sandbox (ADR-019)
 
 A disposable, fail-closed egress boundary for [Scrim](https://github.com/d-oit/scrim),
-the Rust headless browser the resolver may one day use as a provider. ADR-019
-defers that provider until redirects and page-controlled subresources are
-proven to stay behind this boundary; this directory is that proof.
+the Rust headless browser the resolver uses as an opt-in local provider
+(`DO_WDR_SCRIM_ENABLED=1`). ADR-019 gates that provider on proving redirects and
+page-controlled subresources stay behind this boundary; this directory is that
+proof.
 
 ```text
          egress (internal network)        uplink (default bridge)

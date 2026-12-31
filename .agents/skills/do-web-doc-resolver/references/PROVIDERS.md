@@ -27,11 +27,13 @@ https://example.com/llms.txt
 ```
 
 **Pros**:
+
 - Structured, LLM-optimized content
 - No rate limits
 - High quality signal
 
 **Cons**:
+
 - Only available on participating sites
 - Limited coverage
 
@@ -49,11 +51,13 @@ https://r.jina.ai/{url}
 ```
 
 **Pros**:
+
 - Works on most websites
 - Good for static content
 - No API key needed
 
 **Cons**:
+
 - May struggle with JS-heavy pages
 - Rate limited (generous limits)
 
@@ -66,11 +70,13 @@ https://r.jina.ai/{url}
 Deep extraction with JavaScript rendering.
 
 **Pros**:
+
 - Handles JS-heavy pages
 - Good for SPAs
 - Clean markdown output
 
 **Cons**:
+
 - Paid after free tier
 - Slower than Jina
 
@@ -83,11 +89,13 @@ Deep extraction with JavaScript rendering.
 Simple HTTP GET with HTML-to-text extraction.
 
 **Pros**:
+
 - Always available
 - Fast
 - No rate limits
 
 **Cons**:
+
 - No JS rendering
 - Basic extraction only
 - May miss dynamic content
@@ -101,13 +109,37 @@ Simple HTTP GET with HTML-to-text extraction.
 AI-powered browser agent for complex pages.
 
 **Pros**:
+
 - Handles any page type
 - AI extraction
 - Good for complex layouts
 
 **Cons**:
+
 - Paid only
 - Higher latency
+
+### Scrim (FREE, opt-in)
+
+**Type**: URL
+**Free**: Yes
+**API Key**: Not required
+**Env**: `DO_WDR_SCRIM_ENABLED=1`
+
+Local JavaScript rendering through the fail-closed sandbox in `scripts/sandbox/` (ADR-019).
+Runs `docker compose -f scripts/sandbox/compose.yaml run --rm -T scrim fetch <url> --dump markdown`.
+
+**Pros**:
+
+- No API key, no LLM call
+- Executes page JavaScript locally
+- Fail-closed egress boundary
+
+**Cons**:
+
+- Requires Docker and the built sandbox images
+- Disabled by default; absent from every cascade when the flag is unset
+- Not available on Vercel serverless
 
 ### Docling (FREE)
 
@@ -147,6 +179,28 @@ brew install tesseract
 
 ## Query Providers
 
+### Scrim Search (FREE, opt-in)
+
+**Type**: Query
+**Free**: Yes
+**API Key**: Not required
+**Env**: `DO_WDR_SCRIM_ENABLED=1`
+
+Renders DuckDuckGo HTML (`html.duckduckgo.com/html/?q=`) with Scrim in the sandbox and falls back
+to DuckDuckGo Lite (`lite.duckduckgo.com/lite/?q=`). Parses `result__a`/`result-link` anchors and
+`result__snippet`/`result-snippet` snippets and emits Markdown blocks.
+
+**Pros**:
+
+- No API key, no LLM call
+- Local headless browser search
+
+**Cons**:
+
+- Requires Docker and the built sandbox images
+- Disabled by default; absent from every cascade when the flag is unset
+- Not available on Vercel serverless
+
 ### Exa MCP (FREE)
 
 **Type**: Query
@@ -156,11 +210,13 @@ brew install tesseract
 Exa's MCP server for web search.
 
 **Pros**:
+
 - Free, no API key
 - Good quality results
 - Structured output
 
 **Cons**:
+
 - Rate limited
 - May be unavailable at times
 
@@ -173,11 +229,13 @@ Exa's MCP server for web search.
 Official Exa API with highlights.
 
 **Pros**:
+
 - High quality results
 - Autoprompt feature
 - Highlights extraction
 
 **Cons**:
+
 - Paid after free tier
 - Requires API key
 
@@ -190,11 +248,13 @@ Official Exa API with highlights.
 Comprehensive search API.
 
 **Pros**:
+
 - Good coverage
 - Structured results
 - Search depth options
 
 **Cons**:
+
 - Paid after free tier
 - Requires API key
 
@@ -207,11 +267,13 @@ Comprehensive search API.
 Google search via Serper API.
 
 **Pros**:
+
 - Google results
 - Fast
 - 2500 free credits
 
 **Cons**:
+
 - Paid after credits
 - Requires API key
 
@@ -224,29 +286,34 @@ Google search via Serper API.
 DuckDuckGo instant answers.
 
 **Pros**:
+
 - Always free
 - No API key needed
 - Good fallback
 
 **Cons**:
+
 - Limited result quality
 - Fewer results than paid providers
 
-### Mistral Web Search (PAID)
+### Mistral Web Search (PAID, opt-in)
 
 **Type**: Query
 **Free**: No
-**API Key**: `MISTRAL_API_KEY`
+**API Key**: `MISTRAL_API_KEY` (and `DO_WDR_MISTRAL_ENABLED=1` to enter the default cascade)
 
 AI-powered web search via Mistral.
 
 **Pros**:
+
 - AI-synthesized results
 - Good for complex queries
 
 **Cons**:
+
 - Paid only
 - Higher latency
+- Opt-in: excluded from the default query cascade unless `DO_WDR_MISTRAL_ENABLED=1`
 
 ## Rate Limits
 
@@ -260,6 +327,7 @@ AI-powered web search via Mistral.
 | Firecrawl | Varies by plan | Check your plan |
 | DuckDuckGo | Moderate | Be respectful |
 | Mistral | Varies by plan | Check your plan |
+| Scrim / Scrim Search | None (local) | Bounded by `SCRIM_TIMEOUT` (default 60s) and `SCRIM_MAX_OUTPUT_BYTES` (default 5242880) |
 
 ## Error Handling
 

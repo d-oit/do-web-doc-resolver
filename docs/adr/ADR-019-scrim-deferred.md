@@ -1,11 +1,13 @@
 # ADR-019: Defer the Scrim Provider Behind a Proven Egress Boundary
 
-- **Status**: Accepted; the required boundary is implemented — see
-  [`agents-docs/SCRIM_EVALUATION.md`](../../agents-docs/SCRIM_EVALUATION.md) and the proven
-  sandbox in [`scripts/sandbox/`](../../scripts/sandbox/README.md). The benchmark gate has run
-  (2026-12-10): scrim passed 12/14 through the sandbox runner, but the `mistral_browser`
-  comparison column is pending a valid API key, so scrim remains opt-in and out of default
-  cascades.
+- **Status**: Implemented as opt-in. The required boundary exists in
+  [`scripts/sandbox/`](../../scripts/sandbox/README.md) and the evidence is recorded in
+  [`agents-docs/SCRIM_EVALUATION.md`](../../agents-docs/SCRIM_EVALUATION.md). The benchmark gate
+  ran on 2026-12-10: scrim passed 12/14 through the sandbox runner; the `mistral_browser`
+  comparison column is still pending a valid API key. Since 2026-12-31 (PR #848) the `scrim`
+  (URL) and `scrim_search` (query) providers are implemented in Python, Rust and Web and join the
+  default cascades only when `DO_WDR_SCRIM_ENABLED=1`; `mistral_websearch` is opt-in via
+  `DO_WDR_MISTRAL_ENABLED=1`.
 - **Date**: 2026-11-21
 - **Issue**: #718
 - **Decision owner**: resolver maintainers
@@ -72,9 +74,16 @@ and CPU/memory/time/output limits.
 
 ## Consequences
 
-- Issue #718 stays open and is marked blocked on an upstream capability, not on
-  a missing adapter implementation.
+- The opt-in adapter was implemented after the fork (pinned commit
+  `55cc80c`) added fail-closed proxy support and the sandbox proof passed.
+  The adapter is still absent from every cascade unless `DO_WDR_SCRIM_ENABLED=1`;
+  no host-side execution path exists.
 - The existing provider cascade, `agent-browser` workflow, and public CLI
-  contracts are unchanged. No unsafe execution path is introduced.
-- The benchmark for #718 must consume the same proven runner once it exists; it
-  must not create an independent browser invocation path.
+  contracts are unchanged for default configurations. No unsafe execution path
+  is introduced.
+- Issue #718 is closed (2026-12-10); the provider ships in PR #848 (2026-12-31).
+- The benchmark consumes `scripts/sandbox/runner.py` (and its Rust/Web mirrors),
+  never an independent browser invocation path.
+- Followed issue: this ADR's "Do not add" decision was superseded by the opt-in
+  implementation; see [SCRIM_EVALUATION.md](../../agents-docs/SCRIM_EVALUATION.md)
+  for the current behavior and verification commands.
