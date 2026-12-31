@@ -238,8 +238,8 @@ test.describe("Help Page", () => {
 
   test("help page CSS loads correctly", async ({ page }) => {
     await page.goto("/help");
-    await page.waitForLoadState("domcontentloaded");
     const main = page.locator("main");
+    await expect(main).toBeVisible();
     const fontFamily = await main.evaluate(
       (el) => getComputedStyle(el).fontFamily
     );

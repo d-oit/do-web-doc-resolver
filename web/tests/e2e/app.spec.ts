@@ -21,8 +21,7 @@ test.describe("Page Load & Structure", () => {
 
 test.describe("CSS & Theme", () => {
   test("Tailwind CSS loads and applies styles", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForLoadState("domcontentloaded");
+    await waitForApp(page);
 
     const body = page.locator("body");
     const fontFamily = await body.evaluate(
@@ -33,8 +32,7 @@ test.describe("CSS & Theme", () => {
   });
 
   test("button has styled appearance", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForLoadState("domcontentloaded");
+    await waitForApp(page);
 
     // Button only appears when there's text in the input
     const input = page.locator("input[placeholder*='URL']");
@@ -50,8 +48,7 @@ test.describe("CSS & Theme", () => {
   });
 
   test("input has styled border", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForLoadState("domcontentloaded");
+    await waitForApp(page);
 
     // Target the main query input specifically
     const input = page.locator("input[type='text']").first();
@@ -63,8 +60,7 @@ test.describe("CSS & Theme", () => {
   });
 
   test("main container has correct layout", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForLoadState("domcontentloaded");
+    await waitForApp(page);
 
     const main = page.locator("main");
     // Swiss brutalist design: main is a flex container
@@ -243,8 +239,7 @@ test.describe("Dark Mode", () => {
   test.use({ colorScheme: "dark" });
 
   test("body has dark background", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForLoadState("domcontentloaded");
+    await waitForApp(page);
 
     const main = page.locator("main");
     const bgColor = await main.evaluate(
@@ -255,8 +250,7 @@ test.describe("Dark Mode", () => {
   });
 
   test("text has light color", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForLoadState("domcontentloaded");
+    await waitForApp(page);
 
     const main = page.locator("main");
     const color = await main.evaluate(
@@ -269,8 +263,7 @@ test.describe("Dark Mode", () => {
 test.describe("Responsive Layout", () => {
   test("adapts to mobile viewport", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/");
-    await page.waitForLoadState("domcontentloaded");
+    await waitForApp(page);
 
     const main = page.locator("main");
     const padding = await main.evaluate(
