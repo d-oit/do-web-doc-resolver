@@ -7,7 +7,7 @@ from typing import Any
 
 import scripts.routing
 from scripts._cascade import cascade_stream
-from scripts.constants import PROVIDER_TIERS
+from scripts.constants import PROVIDER_TIERS, scrim_enabled
 from scripts.discovery import should_discover
 from scripts.discovery_live import fallback_result
 from scripts.models import (
@@ -180,9 +180,15 @@ def resolve_url_stream(
             ProviderType.VISUAL_CLIP,
             lambda: resolve_with_visual_clip(url, max_chars, query=query),
         ),
-        "scrim": (
-            ProviderType.SCRIM,
-            lambda: resolve_with_scrim(url, max_chars),
+        **(
+            {
+                "scrim": (
+                    ProviderType.SCRIM,
+                    lambda: resolve_with_scrim(url, max_chars),
+                )
+            }
+            if scrim_enabled()
+            else {}
         ),
         "duckduckgo": (ProviderType.DUCKDUCKGO, lambda: resolve_with_duckduckgo(url, max_chars)),
         "stealth": (

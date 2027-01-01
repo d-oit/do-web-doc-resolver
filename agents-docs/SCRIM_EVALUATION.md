@@ -10,18 +10,39 @@ must show before the provider earns a place in a cascade.
 
 ## What the provider is
 
-`scripts/providers/scrim.py`, registered as `ProviderType.SCRIM` and reachable through
-`resolve_direct(..., ProviderType.SCRIM)` and the Python CLI's `--provider scrim` (`choices` come
-from `ProviderType`). The Rust CLI keeps its own, smaller provider set and does not expose scrim.
-The provider appears in **no** default cascade order: `PROVIDER_TIERS` carries a provisional
-`PAID_BROWSER` tier so a user who selects it explicitly gets a deterministic position, and routing
-profiles are untouched.
+`scripts/providers/scrim.py` (URL rendering), registered as `ProviderType.SCRIM`, and
+`scripts/providers/scrim_search.py` (web search over DuckDuckGo HTML/Lite pages rendered by Scrim),
+registered as `ProviderType.SCRIM_SEARCH`. Both are reachable through `resolve_direct(...)` and the
+Python CLI's `--provider scrim` / `--provider scrim_search`. The Rust CLI exposes the same pair as
+`ScrimProvider`/`ScrimSearchProvider` (`cli/src/providers/scrim.rs`), and the web runtime uses
+`web/lib/resolvers/scrim.ts` + `scrim-sandbox.ts` for `scrim_search` and `scrim` (`extractViaScrim`).
+
+Both providers are opt-in. When `DO_WDR_SCRIM_ENABLED=1` they are added to the default cascades
+ahead of paid/LLM providers (`scrim_search` first for queries; `scrim` ahead of paid browser
+extraction for URLs). When the flag is unset they are removed from every default cascade in all
+three runtimes. `PROVIDER_TIERS` puts both in `FetchTier.FREE_SEARCH` because they run locally with
+zero API cost. Mistral WebSearch (LLM) is opt-in via `DO_WDR_MISTRAL_ENABLED=1`.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `DO_WDR_SCRIM_ENABLED` | `0` | The only switch that makes the adapter do anything. |
+| `DO_WDR_SCRIM_ENABLED` | `0` | `1` enables `scrim` and `scrim_search` in the cascades. |
+| `DO_WDR_MISTRAL_ENABLED` | `0` | `1` adds Mistral WebSearch (LLM) to the default query cascade. |
 | `SCRIM_TIMEOUT` | `60` | Seconds of wall clock before the sandbox process is killed. |
 | `SCRIM_MAX_OUTPUT_BYTES` | `5242880` | Output cap; crossing it fails the attempt instead of silently truncating. |
+
+### Runtime coverage
+
+| Runtime | URL `scrim` | Query `scrim_search` | Gating | Source |
+| --- | --- | --- | --- | --- |
+| Python resolver | Yes | Yes | `DO_WDR_SCRIM_ENABLED=1` | `scripts/providers/scrim.py`, `scripts/providers/scrim_search.py` |
+| Rust CLI (`do-wdr`) | Yes | Yes | `DO_WDR_SCRIM_ENABLED=1` | `cli/src/providers/scrim.rs` |
+| Web UI | Yes (only when `scrimAvailable()` is true) | Yes (only when `scrimAvailable()` is true) | `DO_WDR_SCRIM_ENABLED=1` and not `VERCEL=1` and sandbox compose file present | `web/lib/resolvers/scrim.ts`, `web/lib/resolvers/scrim-sandbox.ts` |
+
+`scrim_search` renders `https://html.duckduckgo.com/html/?q=...` first and falls back to
+`https://lite.duckduckgo.com/lite/?q=...`. Both engines are parsed alike
+(`result__a` / `result-link` anchors, `result__snippet` / `result-snippet` snippets, `uddg`
+redirect decoding with an exact `duckduckgo.com` / `*.duckduckgo.com` host check) and emitted as
+Markdown blocks (`## title`, snippet, `[url](url)`), joined by `---`.
 
 ```mermaid
 flowchart TD
@@ -79,8 +100,12 @@ egress (internal network, no external route)      uplink (default bridge)
 
 | Claim | Evidence |
 | --- | --- |
-| Opt-in, SSRF refusal, structured skip, cap, cache behaviour | `tests/test_scrim.py` |
+| Opt-in, SSRF refusal, structured skip, cap, cache, `scrim_search` parsing, routing gating | `tests/test_scrim.py` |
 | Policy decisions (ports, hostnames, resolved addresses, IPv6/private ranges) | `tests/test_sandbox_egress.py` |
+| Rust CLI provider names, opt-in gating, argv, DDG parsing, URL decode | `cli/src/providers/scrim.rs` (`cargo test --lib scrim`) |
+| Rust CLI opt-in filters and routing order | `cli/tests/routing.rs` (`test_apply_opt_in_filters`, `test_plan_provider_order_respects_scrim_flag`) |
+| Web helpers: opt-in flag, DDG decode/parse/format, sandbox argv | `web/tests/scrim.test.ts` |
+| Web routing: opt-in query/URL order and Mistral gating | `web/tests/routing.test.ts` |
 | End-to-end egress isolation (allowed fetch, the resolver's own runner path, host services unreachable through a differential listener probe, denied metadata, denied loopback, no direct egress when the proxy is unset, no fallback when it is unreachable) | `bash scripts/sandbox/e2e_isolation.sh` |
 
 The e2e script judges each check from the Scrim result, the proxy's audit log, or a differential
@@ -100,7 +125,7 @@ tests above do not.
 
 ## Benchmark gate
 
-The provider moves out of "registered but absent from cascades" only with a committed benchmark:
+The benchmark gate is the committed evidence behind how the provider is positioned in the cascade:
 
 1. Run through the same `scripts.sandbox.runner` path — no independent browser invocation.
 2. Corpus: the repository's discovery benchmark URLs plus a fixed set of JS-heavy documentation
@@ -108,6 +133,9 @@ The provider moves out of "registered but absent from cascades" only with a comm
 3. Compare against `mistral_browser` and `visual_clip` per URL on: success (quality score ≥ the
    no-noise threshold), latency, and cost (scrim is local, so local CPU/wall clock only).
 4. Commit the raw results and the derived tier/position in `PROVIDER_TIERS` and routing profiles.
+
+The gate is now met for opt-in use: both providers sit in `FetchTier.FREE_SEARCH` and join the
+default cascades only when `DO_WDR_SCRIM_ENABLED=1`.
 
 ## Benchmark results (2026-12-10)
 
@@ -124,6 +152,8 @@ sandbox images were built from pinned fork commit `55cc80c`, and
 | `visual_clip` | 0 / 14 (13 resolved) | 0.5 | 4.0 s | 4.9 s |
 | `mistral_browser` | skipped — invalid API key (401) in the benchmark environment | — | — | — |
 
+`scrim_search` is not part of this corpus; the benchmark measures URL extraction only.
+
 - Success is `score_content(content).acceptable`, the cascade's own gate. Scrim extracted
   acceptable content from 6/8 JS-heavy pages and 6/6 static controls. Its two misses are the
   hardest client-rendered SPAs in the corpus (`rxjs.dev/api`: 6 chars; `angular.dev`: 263 chars) —
@@ -137,8 +167,29 @@ sandbox images were built from pinned fork commit `55cc80c`, and
 
 ### Tier / position decision
 
-`scrim` keeps its provisional `PAID_BROWSER` entry in `PROVIDER_TIERS` and stays **out of every
-default cascade order**. The local results justify opt-in use, but the ADR requires the
-`mistral_browser` comparison before any cascade promotion, and that column is missing for auth
-reasons. Rerun `python scripts/bench_scrim.py` with a valid `MISTRAL_API_KEY`; if scrim holds its
-advantage there, promotion can be committed from that run.
+`scrim` and `scrim_search` use `FetchTier.FREE_SEARCH` in `PROVIDER_TIERS` and join the default
+cascades whenever `DO_WDR_SCRIM_ENABLED=1` is set (and are absent otherwise). They run ahead of
+paid/LLM providers, so an enabled sandbox uses local rendering and local search before any paid
+provider. The `mistral_browser` comparison column is still missing from the benchmark (auth), so
+the Mistral column in the table above remains unmeasured; rerun `python scripts/bench_scrim.py` with
+a valid `MISTRAL_API_KEY` to fill it.
+
+The provider is enabled by opt-in only; the benchmark gate does not turn it on by default. The
+Scrim evaluation issue (issue 718) was closed on 2026-12-10, and the implementation shipped in
+PR #848 (2026-12-31).
+
+### Reproducing
+
+```bash
+# Build the sandbox images once
+docker compose -f scripts/sandbox/compose.yaml build
+
+# Verify the egress boundary (7 checks)
+bash scripts/sandbox/e2e_isolation.sh
+
+# Re-run the benchmark
+python scripts/bench_scrim.py
+```
+
+`scripts/bench_scrim.py` defaults to `--corpus tests/fixtures/scrim_bench_cases.json` and
+`--output docs/benchmarks/scrim_bench_results.json`.

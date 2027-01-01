@@ -71,6 +71,7 @@ cli/
         ├── llms_txt.rs   # llms.txt probe (free)
         ├── mistral_browser.rs # Mistral browser
         ├── mistral_websearch.rs # Mistral websearch
+        ├── scrim.rs     # Scrim local rendering + search (opt-in)
         ├── docling.rs    # Document processing
         └── ocr.rs        # OCR extraction
 ```
@@ -234,6 +235,23 @@ use_autoprompt = true
 
 [providers.duckduckgo]
 num_results = 5
+```
+
+### Opt-in Scrim providers
+
+The Rust CLI ships `ScrimProvider` (`scrim`, URL) and `ScrimSearchProvider`
+(`scrim_search`, query) in `cli/src/providers/scrim.rs`. Both are disabled by default and
+run only when `DO_WDR_SCRIM_ENABLED=1`; they run the pinned Scrim build through the
+ADR-019 sandbox (`docker compose -f scripts/sandbox/compose.yaml run --rm -T scrim ...`)
+with a cleared environment (only `PATH`, `HOME`, `DOCKER_HOST`, `DOCKER_CONFIG`,
+`DOCKER_CONTEXT`, `XDG_RUNTIME_DIR`), a 60s deadline and a 5 MiB output cap.
+`DO_WDR_MISTRAL_ENABLED=1` opts into LLM-backed `mistral_websearch`; without it that
+provider is filtered from the default query order.
+
+```bash
+# Local JS rendering + Scrim-backed search before paid providers
+DO_WDR_SCRIM_ENABLED=1 do-wdr resolve "https://example.com"
+DO_WDR_SCRIM_ENABLED=1 do-wdr resolve "rust async runtime"
 ```
 
 ## Performance

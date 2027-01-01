@@ -15,6 +15,10 @@
 | `DO_WDR_ROUTING_MODE` | `shadow` | Query routing: `shadow`, `active`, or `off` |
 | `DO_WDR_DISCOVERY` | `1` | Enable bounded alternative-source fallback |
 | `DO_WDR_DISCOVERY_SEARCH` | `1` | Allow the live search discovery strategy |
+| `DO_WDR_SCRIM_ENABLED` | `0` | `1` enables the sandboxed `scrim` URL renderer and `scrim_search` query provider |
+| `DO_WDR_MISTRAL_ENABLED` | `0` | `1` admits LLM-backed `mistral_websearch` into the default query cascade |
+| `SCRIM_TIMEOUT` | `60` | Seconds before the sandboxed Scrim process is killed |
+| `SCRIM_MAX_OUTPUT_BYTES` | `5242880` | Scrim output cap; exceeding it fails the attempt |
 
 ### Provider Limits
 

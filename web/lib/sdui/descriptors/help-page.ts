@@ -23,6 +23,7 @@ export const HELP_FAQ_ITEMS = [
 const URL_STEPS = [
   "llms.txt — structured docs (free)",
   "Jina — web-to-markdown (free)",
+  "Scrim — local JS rendering (opt-in DO_WDR_SCRIM_ENABLED=1)",
   "Firecrawl — deep extraction (key)",
   "Direct fetch — basic HTML (free)",
   "Mistral — browser (key)",
@@ -30,11 +31,14 @@ const URL_STEPS = [
 ];
 
 const QUERY_STEPS = [
+  "Scrim Search — local search (opt-in DO_WDR_SCRIM_ENABLED=1)",
   "Exa MCP — neural search (free)",
   "Exa SDK — neural search (key)",
   "Tavily — comprehensive (key)",
+  "Brave / Serper / Mojeek — search (key)",
+  "Wikipedia — free encyclopedia (free)",
   "DuckDuckGo — search fallback (free)",
-  "Mistral — generation (key)",
+  "Mistral Web Search — LLM search (key, opt-in DO_WDR_MISTRAL_ENABLED=1)",
 ];
 
 const TROUBLESHOOTING = [

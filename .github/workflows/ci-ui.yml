@@ -16,7 +16,7 @@ permissions:
 
 env:
   NODE_VERSION: '22'
-  PNPM_VERSION: '9.15.9'
+  PNPM_VERSION: '11.29.2'
   GIT_CONFIG_COUNT: '1'
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
@@ -35,6 +35,15 @@ jobs:
 
       - name: Install pinned pnpm without the self-switching bootstrap
         run: npm install --global "pnpm@$PNPM_VERSION"
+
+      - name: Ensure pnpm overrides live only in pnpm-workspace.yaml
+        run: |
+          node -e "const pkg = require('./package.json');
+          if (pkg.pnpm?.overrides) {
+            console.error('Move pnpm.overrides to pnpm-workspace.yaml');
+            process.exit(1);
+          }"
+        working-directory: cli/ui
 
       - run: pnpm install --frozen-lockfile
         working-directory: cli/ui

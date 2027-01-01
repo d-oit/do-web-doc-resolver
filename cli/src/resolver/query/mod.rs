@@ -12,7 +12,9 @@ use crate::metrics::ResolveMetrics;
 use crate::negative_cache::NegativeCache;
 use crate::providers::MistralWebSearchProvider;
 use crate::providers::rate_limiter::RateLimiterRegistry;
-use crate::providers::{DuckDuckGoProvider, ExaMcpProvider, ExaSdkProvider, SerperProvider};
+use crate::providers::{
+    DuckDuckGoProvider, ExaMcpProvider, ExaSdkProvider, ScrimSearchProvider, SerperProvider,
+};
 use crate::quality::score_content;
 use crate::routing::plan_provider_order;
 use crate::routing_context::query_routing_key;
@@ -40,6 +42,7 @@ pub struct QueryCascade {
     pub(crate) serper: SerperProvider,
     pub(crate) duckduckgo: DuckDuckGoProvider,
     pub(crate) mistral_ws: MistralWebSearchProvider,
+    pub(crate) scrim_search: ScrimSearchProvider,
 }
 
 impl QueryCascade {
@@ -52,6 +55,7 @@ impl QueryCascade {
             serper: SerperProvider::new(),
             duckduckgo: DuckDuckGoProvider::new(),
             mistral_ws: MistralWebSearchProvider::new(),
+            scrim_search: ScrimSearchProvider::new(),
         }
     }
 

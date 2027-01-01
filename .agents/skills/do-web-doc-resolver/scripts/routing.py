@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
+from scripts.constants import mistral_llm_enabled, scrim_enabled
 from scripts.routing_context import routing_key_for
 from scripts.routing_memory import RoutingMemory
 
@@ -221,6 +222,7 @@ def plan_provider_order(
         if platform in ("notion", "confluence") or preflight.get("js_heavy"):
             base = [
                 "jina",
+                "scrim",
                 "firecrawl",
                 "visual_clip",
                 "mistral_browser",
@@ -231,6 +233,7 @@ def plan_provider_order(
             base = [
                 "direct_fetch",
                 "llms_txt",
+                "scrim",
                 "jina",
                 "firecrawl",
                 "visual_clip",
@@ -241,6 +244,7 @@ def plan_provider_order(
             base = [
                 "llms_txt",
                 "jina",
+                "scrim",
                 "firecrawl",
                 "visual_clip",
                 "mistral_browser",
@@ -252,17 +256,25 @@ def plan_provider_order(
         # Serper deprioritized due to instability (Alert 2026-07-20 / Alert 2026-08-20)
         # Brave and Mojeek (keyed) sit ahead of Serper; Wikipedia is keyless
         # and serves as a stable free fallback when DuckDuckGo fails.
+        # Scrim-backed search is local and free, so it runs first when enabled;
+        # Mistral web search (LLM) is opt-in via DO_WDR_MISTRAL_ENABLED=1 to keep
+        # paid LLM usage out of the default cascade.
         base = [
+            "scrim_search",
             "exa_mcp",
             "exa",
             "tavily",
-            "mistral_websearch",
             "brave",
             "serper",
             "mojeek",
             "wikipedia",
             "duckduckgo",
         ]
+        if mistral_llm_enabled():
+            base.insert(3, "mistral_websearch")
+
+    if not scrim_enabled():
+        base = [p for p in base if p not in ("scrim", "scrim_search")]
 
     skip_providers = skip_providers or set()
 

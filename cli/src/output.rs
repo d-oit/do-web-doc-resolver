@@ -110,6 +110,9 @@ impl ProviderList {
         println!("  - tavily: Tavily search (requires TAVILY_API_KEY)");
         println!("  - duckduckgo: DuckDuckGo (free, no API key required)");
         println!("  - mistral_websearch: Mistral web search (requires MISTRAL_API_KEY)");
+        println!(
+            "  - scrim_search: Scrim-backed free web search (requires DO_WDR_SCRIM_ENABLED=1)"
+        );
         println!();
         println!("URL providers:");
         println!("  - llms_txt: Check for llms.txt (free)");
@@ -117,6 +120,7 @@ impl ProviderList {
         println!("  - firecrawl: Firecrawl extraction (requires FIRECRAWL_API_KEY)");
         println!("  - direct_fetch: Direct HTTP fetch (free)");
         println!("  - mistral_browser: Mistral browser (requires MISTRAL_API_KEY)");
+        println!("  - scrim: Scrim local JS rendering (requires DO_WDR_SCRIM_ENABLED=1)");
     }
 }
 

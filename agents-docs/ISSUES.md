@@ -100,19 +100,21 @@
 - **Results**: Semantic cache hit rate = 100% (5/5), Cache hit latency = 1ms (well within the < 200ms threshold), Quality synthesis score = 1.0 (exceeds the >= 0.85 threshold).
 - **Status**: Healthy. Python-Rust bridge integration operating with zero bottlenecks; embedding retrieval logic and cache redundancy pruning remain fully optimized.
 
-## Blocked: Scrim local rendering provider
+## Resolved: Scrim local rendering provider
 
-- **Date**: 2026-11-21
+- **Date**: 2026-11-21; **Resolved**: 2026-12-31
 - **Issue**: #718 proposes Scrim as an optional local JavaScript-rendering provider.
-- **Blocker**: The upstream `ureq` client uses direct HTTP/HTTPS agents, follows
-  redirects manually, and reuses the same path for subresources with no
+- **Blocker**: The upstream `ureq` client used direct HTTP/HTTPS agents, followed
+  redirects manually, and reused the same path for subresources with no
   documented fail-closed proxy or request-policy hook. The resolver's existing
   SSRF checks cannot observe page-initiated subrequests in a separate process.
-- **Decision**: No subprocess adapter is added until upstream proxy enforcement
-  exists and is proven for redirects and subresources, then wrapped in an
-  isolated egress boundary.
-- **Status**: Open and blocked on upstream capability. See
-  [ADR-019](../docs/adr/ADR-019-scrim-deferred.md).
+- **Resolution**: The `d-oit/scrim` fork (pinned commit `55cc80c`) added fail-closed
+  `SCRIM_PROXY` support and the sandbox in `scripts/sandbox/` proves deny-by-default
+  egress (7/7 checks). PR #848 implemented `scrim` (URL) and `scrim_search` (query)
+  in Python, Rust CLI and Web, opt-in via `DO_WDR_SCRIM_ENABLED=1`, and made
+  `mistral_websearch` opt-in via `DO_WDR_MISTRAL_ENABLED=1`.
+- **Status**: Resolved. See [ADR-019](../docs/adr/ADR-019-scrim-deferred.md) and
+  [SCRIM_EVALUATION.md](SCRIM_EVALUATION.md).
 
 ## Known Gap: session cookie is not authorization
 

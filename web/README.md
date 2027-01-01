@@ -27,9 +27,10 @@ The resolver runs through a cascade of providers:
 
 1. **llms.txt** (free) — Structured docs from `/llms.txt` endpoint
 2. **Jina Reader** (free) — Web-to-markdown conversion
-3. **Firecrawl** (requires API key) — Deep extraction with JS rendering
-4. **Direct Fetch** (free) — Basic HTML extraction
-5. **Mistral** (requires API key) — AI-powered browser extraction
+3. **Scrim** (free, opt-in `DO_WDR_SCRIM_ENABLED=1`) — Local headless browser rendering; skipped on Vercel serverless
+4. **Firecrawl** (requires API key) — Deep extraction with JS rendering
+5. **Direct Fetch** (free) — Basic HTML extraction
+6. **Mistral** (requires API key) — AI-powered browser extraction
 
 ### Resolving Queries
 
@@ -43,11 +44,12 @@ latest AI research papers
 
 The query cascade:
 
-1. **Exa MCP** (free) — Neural search via Model Context Protocol
-2. **Serper** (requires API key) — Google search
-3. **Tavily** (requires API key) — Comprehensive search
-4. **DuckDuckGo** (free) — Search fallback
-5. **Mistral** (requires API key) — AI-powered search fallback
+1. **Scrim Search** (free, opt-in `DO_WDR_SCRIM_ENABLED=1`) — Local headless browser search, no LLM or API key
+2. **Exa MCP** (free) — Neural search via Model Context Protocol
+3. **Serper** (requires API key) — Google search
+4. **Tavily** (requires API key) — Comprehensive search
+5. **DuckDuckGo** (free) — Search fallback
+6. **Mistral** (requires API key) — AI-powered search fallback
 
 ### Using API Keys
 
@@ -85,6 +87,8 @@ After a successful resolution:
 | `EXA_API_KEY` | No | Exa neural search | — |
 | `FIRECRAWL_API_KEY` | No | Firecrawl deep extraction | — |
 | `MISTRAL_API_KEY` | No | Mistral AI-powered fallback | — |
+| `DO_WDR_SCRIM_ENABLED` | No | `1` enables the local Scrim JS renderer and Scrim-backed search (`scrim`/`scrim_search`); skipped on Vercel serverless (no Docker) | `0` |
+| `DO_WDR_MISTRAL_ENABLED` | No | `1` adds Mistral WebSearch (LLM) to the default query cascade | `0` |
 | `WEB_RESOLVER_MAX_CHARS` | No | Max characters in response | `8000` |
 | `NEXT_PUBLIC_APP_URL` | No | Public URL of this app | — |
 | `UPSTASH_REDIS_REST_URL` | No | Distributed rate-limit store (atomic shared counters across instances) | — |
@@ -93,7 +97,28 @@ After a successful resolution:
 | `RATE_LIMIT_FAILURE_MODE` | No | Store-failure policy: `fail-closed` (blocks when the counter backend is down) or `fail-open` | `fail-closed` |
 | `RATE_LIMIT_GLOBAL_MAX` | No | Shared global provider requests per minute (all clients) | `600` |
 
-**Note**: All API keys are optional. The resolver works with free providers (Jina Reader, Wikipedia, DuckDuckGo, direct fetch).
+**Note**: All API keys are optional. The resolver works with free providers (Jina Reader, Wikipedia, DuckDuckGo, direct fetch). Scrim-backed free search and local JS rendering run only when `DO_WDR_SCRIM_ENABLED=1` and a Docker host with the sandbox in `scripts/sandbox/` is available; on Vercel serverless they are skipped.
+
+### Scrim (opt-in, local)
+
+When `DO_WDR_SCRIM_ENABLED=1` and `scrimAvailable()` is true (not `VERCEL=1` and
+`scripts/sandbox/compose.yaml` present), the web runtime adds `scrim_search` first to
+the query cascade and `scrim` after `jina` in the URL cascade. Both run
+`docker compose -f scripts/sandbox/compose.yaml run --rm -T scrim ...` via
+`web/lib/resolvers/scrim-sandbox.ts` with a curated environment, a 60s timeout and a
+5 MiB output cap. `/api/key-status` reports `scrim` as a boolean.
+
+- `scrim_search` renders DuckDuckGo HTML (`html.duckduckgo.com/html/?q=`) and falls back to
+  DuckDuckGo Lite (`lite.duckduckgo.com/lite/?q=`), then formats results as Markdown.
+- `scrim` renders a URL via `scrim fetch <url> --dump markdown`; results under
+  `WEB_RESOLVER_MIN_CHARS` are discarded so the next provider runs.
+- Mistral WebSearch (LLM) stays out of the default query cascade unless `DO_WDR_MISTRAL_ENABLED=1`.
+
+Build the sandbox images once before enabling it:
+
+```bash
+docker compose -f scripts/sandbox/compose.yaml build
+```
 
 ### Rate limiting
 

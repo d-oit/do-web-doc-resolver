@@ -1,3 +1,53 @@
+## [0.7.1] - 2026-12-31
+
+### Fixed
+
+- prevent pnpm override drift and run main CI after auto-merge
+
+### Dependencies
+
+- bump js-yaml from 4.3.2 to 4.3.3 in /cli/ui in the npm_and_yarn group across 1 directory (#851)
+
+## [0.7.0] - 2026-12-31
+
+### Added
+
+- add opt-in Scrim rendering and Scrim-backed search across resolvers (#848)
+- **Web**: render web UI via server-driven UI descriptors
+- **CLI**: expose stable JSON error codes for cache-only failures (#842)
+- **CLI**: add --cache-only URL lookup and skip prewarm with --skip-cache (#833)
+
+### Changed
+
+- **Docs**: document opt-in Scrim providers across repo and skills (#850)
+
+### Fixed
+
+- **Web**: remove e2e flakes by waiting for app-loaded instead of domcontentloaded (#849)
+- **Web**: suppress Biome noThenProperty in remaining SDUI descriptors
+- **Web**: suppress Biome noThenProperty in sidebar descriptor
+- **Web**: suppress Biome noThenProperty in search and settings descriptors
+- **Web**: suppress Biome noThenProperty in SDUI descriptors
+- **Web**: clear Codacy findings in HomeClient
+- **Web**: clear Codacy findings in Sidebar component
+- **Web**: clear Codacy findings in SDUI resolver
+- **Web**: clear Codacy findings in ProfileCombobox component
+- **Web**: clear Codacy findings in MainContent component
+- **Web**: clear Codacy findings in History component
+- **Web**: clear Codacy findings in SDUI renderer
+- **Web**: clear Codacy findings in SDUI components and helpers
+- **CLI**: keep query cache identities distinct (#844)
+- **Web**: keep HomeClient within the 500-line source limit
+- **Web**: address Codacy findings in SDUI home client and UI route
+- auto-retry cancelled release jobs (#831)
+
+### Dependencies
+
+- bump the npm-deps group in /web with 4 updates (#838)
+- bump postcss-selector-parser (#847)
+- **Web**: bump minimatch override to 11.0.31 for GHSA-p9q2-3w37-w9wr
+- bump the cargo-deps group in /cli with 2 updates (#837)
+
 ## [0.6.0] - 2026-12-23
 
 ### Added

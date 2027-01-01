@@ -226,3 +226,237 @@ def test_only_docker_variables_reach_the_child(monkeypatch):
     env = captured["env"]
     assert "SCRIM_HOST_SECRET" not in env
     assert set(env) <= set(runner.DOCKER_ENV)
+
+
+# --- scrim_search (free web search, no LLM/API key) -----------------------------------
+
+
+DDG_HTML = """
+<html><body>
+  <a rel="nofollow" class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.python.org%2F3%2Flibrary%2Fasyncio.html&rut=abc">asyncio docs</a>
+  <a class="result__snippet" href="https://docs.python.org/3/library/asyncio.html">Asynchronous I/O in Python with asyncio, covering event loops, coroutines, tasks, streams, queues and subprocesses in detail.</a>
+  <a rel="nofollow" class="result-link" href="https://realpython.com/async-io-python/">Real Python</a>
+  <td class="result-snippet">Hands-on walkthrough of Python async syntax and concurrency patterns with runnable examples.</td>
+</body></html>
+"""
+
+
+def test_scrim_search_parses_ddg_html_and_lite_markup():
+    from scripts.providers.scrim_search import format_search_markdown, parse_ddg_html
+
+    results = parse_ddg_html(DDG_HTML)
+    assert [r["url"] for r in results] == [
+        "https://docs.python.org/3/library/asyncio.html",
+        "https://realpython.com/async-io-python/",
+    ]
+    assert results[0]["title"] == "asyncio docs"
+    assert results[0]["snippet"].startswith("Asynchronous I/O in Python with asyncio")
+    assert results[1]["snippet"].startswith("Hands-on walkthrough of Python async")
+
+    markdown = format_search_markdown(results)
+    assert "## asyncio docs" in markdown
+    assert (
+        "[https://docs.python.org/3/library/asyncio.html](https://docs.python.org/3/library/asyncio.html)"
+        in markdown
+    )
+    assert "---" in markdown
+
+
+def test_decode_ddg_url_requires_exact_duckduckgo_host():
+    from scripts.providers.scrim_search import _decode_ddg_url
+
+    assert (
+        _decode_ddg_url("https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com")
+        == "https://example.com"
+    )
+    assert (
+        _decode_ddg_url("https://html.duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com")
+        == "https://example.com"
+    )
+    assert (
+        _decode_ddg_url("https://duckduckgo.com.evil.com/l/?uddg=https%3A%2F%2Fexample.com")
+        == "https://duckduckgo.com.evil.com/l/?uddg=https%3A%2F%2Fexample.com"
+    )
+    assert _decode_ddg_url("https://example.com/page") == "https://example.com/page"
+    assert _decode_ddg_url("/relative") == ""
+    # parse_qs already decodes once; percent escapes in the destination must survive intact.
+    assert (
+        _decode_ddg_url(
+            "https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa%2520b%3Fx%3D1%252520y"
+        )
+        == "https://example.com/a%20b?x=1%2520y"
+    )
+
+
+def test_scrim_search_disabled_by_default(monkeypatch):
+    from scripts.providers import scrim_search
+
+    monkeypatch.setenv("DO_WDR_SCRIM_ENABLED", "0")
+    with patch.object(scrim_search, "run_scrim") as run:
+        assert scrim_search.resolve_with_scrim_search("python asyncio") is None
+    run.assert_not_called()
+
+
+def test_scrim_search_runs_ddg_html_in_sandbox_and_formats_markdown(monkeypatch):
+    from scripts.providers import scrim_search
+
+    monkeypatch.setenv("DO_WDR_SCRIM_ENABLED", "1")
+    monkeypatch.setattr(scrim_search, "_get_from_cache", lambda *a, **k: None)
+    monkeypatch.setattr(scrim_search, "MIN_CHARS", 100)
+    saved = {}
+    monkeypatch.setattr(
+        scrim_search,
+        "_save_to_cache",
+        lambda key, provider, payload: saved.update(key=key, provider=provider, payload=payload),
+    )
+    run = patch.object(scrim_search, "run_scrim", return_value=DDG_HTML)
+    with run as mock_run:
+        result = scrim_search.resolve_with_scrim_search("python asyncio")
+
+    assert result is not None
+    assert result.source == "scrim_search"
+    assert result.query == "python asyncio"
+    assert "## asyncio docs" in result.content
+    args, kwargs = mock_run.call_args
+    assert args[0][:4] == [
+        "fetch",
+        "https://html.duckduckgo.com/html/?q=python+asyncio",
+        "--dump",
+        "html",
+    ]
+    assert kwargs["timeout"] <= 20.0
+    assert kwargs["max_output_bytes"] == scrim_search.SCRIM_MAX_OUTPUT_BYTES
+    assert saved["provider"] == "scrim_search"
+
+
+def test_scrim_search_falls_back_to_lite_when_html_is_empty(monkeypatch):
+    from scripts.providers import scrim_search
+
+    monkeypatch.setenv("DO_WDR_SCRIM_ENABLED", "1")
+    monkeypatch.setattr(scrim_search, "_get_from_cache", lambda *a, **k: None)
+    monkeypatch.setattr(scrim_search, "_save_to_cache", lambda *a, **k: None)
+    monkeypatch.setattr(scrim_search, "MIN_CHARS", 100)
+    outputs = iter(["<html></html>", DDG_HTML])
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args[1])
+        return next(outputs)
+
+    monkeypatch.setattr(scrim_search, "run_scrim", fake_run)
+    result = scrim_search.resolve_with_scrim_search("python asyncio")
+
+    assert result is not None
+    assert calls == [
+        "https://html.duckduckgo.com/html/?q=python+asyncio",
+        "https://lite.duckduckgo.com/lite/?q=python+asyncio",
+    ]
+
+
+def test_scrim_search_missing_sandbox_is_a_skip(monkeypatch):
+    from scripts.providers import scrim_search
+
+    monkeypatch.setenv("DO_WDR_SCRIM_ENABLED", "1")
+    monkeypatch.setattr(scrim_search, "_get_from_cache", lambda *a, **k: None)
+    with patch.object(
+        scrim_search, "run_scrim", side_effect=runner.SandboxUnavailable("no docker")
+    ):
+        assert scrim_search.resolve_with_scrim_search("python asyncio") is None
+
+
+def test_scrim_search_cached_result_skips_the_sandbox(monkeypatch):
+    from scripts.providers import scrim_search
+
+    monkeypatch.setenv("DO_WDR_SCRIM_ENABLED", "1")
+    monkeypatch.setattr(
+        scrim_search,
+        "_get_from_cache",
+        lambda *a, **k: {"source": "scrim_search", "content": "cached", "query": "q"},
+    )
+    with patch.object(scrim_search, "run_scrim") as run:
+        result = scrim_search.resolve_with_scrim_search("q")
+    assert result is not None and result.content == "cached"
+    run.assert_not_called()
+
+
+def test_scrim_search_is_free_and_registered():
+    from scripts.constants import PROVIDER_TIERS, scrim_enabled
+    from scripts.models import FetchTier, ProviderType
+
+    assert ProviderType.SCRIM_SEARCH.value == "scrim_search"
+    assert not ProviderType.SCRIM.is_paid()
+    assert not ProviderType.SCRIM_SEARCH.is_paid()
+    assert PROVIDER_TIERS["scrim"] == FetchTier.FREE_SEARCH
+    assert PROVIDER_TIERS["scrim_search"] == FetchTier.FREE_SEARCH
+    assert scrim_enabled() in (True, False)
+
+
+def test_routing_adds_scrim_only_when_enabled(monkeypatch):
+    import importlib
+
+    import scripts.routing as routing
+
+    monkeypatch.setenv("DO_WDR_SCRIM_ENABLED", "0")
+    monkeypatch.setattr(
+        routing, "plan_provider_order", importlib.reload(routing).plan_provider_order
+    )
+    assert "scrim_search" not in routing.plan_provider_order(target="python asyncio", is_url=False)
+    assert "scrim" not in routing.plan_provider_order(target="https://example.com", is_url=True)
+
+    monkeypatch.setenv("DO_WDR_SCRIM_ENABLED", "1")
+    query_order = routing.plan_provider_order(target="python asyncio", is_url=False)
+    url_order = routing.plan_provider_order(target="https://example.com", is_url=True)
+    assert query_order[0] == "scrim_search"
+    assert "scrim" in url_order
+    assert url_order.index("scrim") < url_order.index("mistral_browser")
+
+
+def test_mistral_websearch_is_opt_in(monkeypatch):
+    import importlib
+
+    import scripts.routing as routing
+
+    monkeypatch.setattr(
+        routing, "plan_provider_order", importlib.reload(routing).plan_provider_order
+    )
+    monkeypatch.delenv("DO_WDR_MISTRAL_ENABLED", raising=False)
+    assert "mistral_websearch" not in routing.plan_provider_order(
+        target="python asyncio", is_url=False
+    )
+
+    monkeypatch.setenv("DO_WDR_MISTRAL_ENABLED", "1")
+    assert "mistral_websearch" in routing.plan_provider_order(target="python asyncio", is_url=False)
+
+
+def test_direct_fetch_uses_client_kwarg():
+    from unittest.mock import MagicMock
+
+    from scripts.utils import fetch_llms_txt, fetch_url_content
+
+    response = MagicMock()
+    response.status_code = 200
+    response.text = (
+        "<html><body><h1>Example Domain</h1><p>" + ("Body text. " * 60) + "</p></body></html>"
+    )
+    response.headers = {"Content-Type": "text/html"}
+    response.url = "https://example.com"
+    response.history = []
+
+    with (
+        patch("scripts.utils.validate_url") as validate,
+        patch("scripts.utils._safe_request", return_value=response) as safe_request,
+        patch("scripts.utils.get_session"),
+    ):
+        validate.return_value = MagicMock(is_valid=True, final_url="https://example.com")
+        result = fetch_url_content("https://example.com")
+        assert result is not None
+        assert result.source == "direct_fetch"
+        _, kwargs = safe_request.call_args
+        assert kwargs["client"] is not None
+        assert "session" not in kwargs
+        assert "verify" not in kwargs
+
+        fetch_llms_txt("https://example.com")
+        _, kwargs = safe_request.call_args
+        assert kwargs["client"] is not None
+        assert "session" not in kwargs

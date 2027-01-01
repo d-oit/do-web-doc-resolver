@@ -141,10 +141,10 @@ export class ResolutionBudget {
   }
 }
 
-const QUERY_CASCADE = ["exa_mcp", "exa", "tavily", "serper", "mistral_websearch", "brave", "mojeek", "wikipedia", "duckduckgo"] as const;
+const QUERY_CASCADE = ["scrim_search", "exa_mcp", "exa", "tavily", "serper", "mistral_websearch", "brave", "mojeek", "wikipedia", "duckduckgo"] as const;
 
-const URL_DEFAULT = ["jina", "firecrawl", "direct_fetch", "mistral_browser"];
-const URL_JS_HEAVY = ["firecrawl", "mistral_browser", "jina", "direct_fetch"];
+const URL_DEFAULT = ["jina", "scrim", "firecrawl", "direct_fetch", "mistral_browser"];
+const URL_JS_HEAVY = ["firecrawl", "scrim", "mistral_browser", "jina", "direct_fetch"];
 
 const PAID_PROVIDERS = new Set(["exa", "serper", "brave", "mojeek", "tavily", "firecrawl", "mistral_websearch", "mistral_browser", "exa_mcp_mistral"]);
 
@@ -163,6 +163,16 @@ const PROVIDER_KEY_FIELD: Record<string, string> = {
   mistral_browser: "MISTRAL_API_KEY",
   exa_mcp_mistral: "MISTRAL_API_KEY",
 };
+
+/** Mistral web search (LLM) is opt-in, so it stays out of default orders unless enabled. */
+export function mistralLlmEnabled(): boolean {
+  return process.env.DO_WDR_MISTRAL_ENABLED === "1";
+}
+
+/** Scrim-backed search is opt-in via DO_WDR_SCRIM_ENABLED=1. */
+export function scrimEnabled(): boolean {
+  return process.env.DO_WDR_SCRIM_ENABLED === "1";
+}
 
 export function providerRequiresKey(provider: string): boolean {
   return PROVIDER_KEY_FIELD[provider] !== undefined;
@@ -192,15 +202,20 @@ export function planProviderOrder(opts: {
     base = opts.jsHeavy ? [...URL_JS_HEAVY] : [...URL_DEFAULT];
   } else {
     base = [...QUERY_CASCADE];
-    if (opts.keys && (opts.keys.MISTRAL_API_KEY || opts.keys.mistral_api_key)) {
-      // Prioritize Mistral but keep DuckDuckGo as a free fallback when
-      // the paid provider is later skipped (free profile, quota, no key).
+    if (mistralLlmEnabled()) {
+      // Opt-in LLM search: run it first but keep DuckDuckGo as a free fallback
+      // when the paid provider is later skipped (free profile, quota, no key).
       const mistralIdx = base.indexOf("mistral_websearch");
-      if (mistralIdx > -1) {
+      if (mistralIdx > -1 && opts.keys && (opts.keys.MISTRAL_API_KEY || opts.keys.mistral_api_key)) {
         const mistral = base.splice(mistralIdx, 1)[0];
         if (mistral) base.unshift(mistral);
       }
+    } else {
+      base = base.filter((p) => p !== "mistral_websearch");
     }
+  }
+  if (!scrimEnabled()) {
+    base = base.filter((p) => p !== "scrim" && p !== "scrim_search");
   }
   if (opts.skipProviders?.size) {
     base = base.filter((p) => !opts.skipProviders!.has(p));

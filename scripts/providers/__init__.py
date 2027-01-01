@@ -14,6 +14,10 @@ from scripts.providers.jina import resolve_with_jina
 from scripts.providers.mistral import resolve_with_mistral_browser, resolve_with_mistral_websearch
 from scripts.providers.mojeek import resolve_with_mojeek
 from scripts.providers.scrim import resolve_with_scrim, resolve_with_scrim_async
+from scripts.providers.scrim_search import (
+    resolve_with_scrim_search,
+    resolve_with_scrim_search_async,
+)
 from scripts.providers.serper import resolve_with_serper
 from scripts.providers.stealth import resolve_with_stealth
 from scripts.providers.tavily import resolve_with_tavily
@@ -70,6 +74,8 @@ __all__ = [
     "resolve_with_stealth",
     "resolve_with_scrim",
     "resolve_with_scrim_async",
+    "resolve_with_scrim_search",
+    "resolve_with_scrim_search_async",
     "resolve_with_visual_clip_async",
     "_is_rate_limited",
     "_set_rate_limit",
